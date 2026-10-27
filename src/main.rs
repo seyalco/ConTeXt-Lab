@@ -36,6 +36,7 @@ fn error(status: StatusCode, msg: impl ToString) -> ApiError { (status, msg.to_s
 
 fn valid_id(s: &str) -> bool { !s.is_empty() && s.len() <= 64 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') }
 fn validate(w: &Workspace) -> Result<(), ApiError> {
+    if w.books.is_empty() || w.templates.is_empty() || w.skills.is_empty() { return Err(error(StatusCode::BAD_REQUEST, "The workspace requires a book, a template, and a skill.")); }
     if w.books.len() > 100 || w.templates.len() > 100 || w.skills.len() > 100 { return Err(error(StatusCode::BAD_REQUEST, "Too many items.")); }
     let mut ids = std::collections::HashSet::new();
     for id in w.books.iter().map(|v| &v.id).chain(w.templates.iter().map(|v| &v.id)).chain(w.skills.iter().map(|v| &v.id)) {
@@ -89,14 +90,16 @@ async fn build_api(State(app): State<App>, Json(req): Json<BuildRequest>) -> Res
 }
 async fn run_build(app: &App, job: &FsPath, image: &str, book: &Book, template: &Template) -> Result<BuildResult, ApiError> {
     let source = format!("{}\n\\starttext\n{}\n\\stoptext\n", template.setup, book.body);
-    tokio::fs::write(job.join("document.tex"), source).await.map_err(|e| error(StatusCode::INTERNAL_SERVER_ERROR, e))?;
+    let work = job.join("work");
+    tokio::fs::create_dir(&work).await.map_err(|e| error(StatusCode::INTERNAL_SERVER_ERROR, e))?;
+    tokio::fs::write(work.join("document.tex"), source).await.map_err(|e| error(StatusCode::INTERNAL_SERVER_ERROR, e))?;
     let log_path = job.join("build.log");
     let stdout = std::fs::File::create(&log_path).map_err(|e| error(StatusCode::INTERNAL_SERVER_ERROR, e))?;
     let stderr = stdout.try_clone().map_err(|e| error(StatusCode::INTERNAL_SERVER_ERROR, e))?;
     let cid = job.join("container.cid");
     let mut cmd = tokio::process::Command::new("podman");
     cmd.args(["run", "--rm", "--pull=never", "--network=none", "--read-only", "--cap-drop=all", "--security-opt=no-new-privileges", "--pids-limit=128", "--memory=1g", "--cpus=2", "--userns=keep-id", "--tmpfs", "/tmp:rw,nosuid,nodev,size=128m", "--cidfile"])
-        .arg(&cid).arg("--volume").arg(format!("{}:/work:rw,Z", job.display())).args(["--workdir", "/work", "--entrypoint", "context", image, "--batchmode", "document.tex"])
+        .arg(&cid).arg("--volume").arg(format!("{}:/work:rw,Z", work.display())).args(["--workdir", "/work", "--entrypoint", "context", image, "--batchmode", "document.tex"])
         .stdout(Stdio::from(stdout)).stderr(Stdio::from(stderr)).kill_on_drop(true);
     let mut child = cmd.spawn().map_err(|e| error(StatusCode::SERVICE_UNAVAILABLE, format!("Could not start Podman: {e}")))?;
     let outcome = tokio::time::timeout(Duration::from_secs(90), child.wait()).await;
@@ -120,7 +123,7 @@ async fn run_build(app: &App, job: &FsPath, image: &str, book: &Book, template: 
     }
     let mut log = String::from_utf8_lossy(&bytes).into_owned();
     if status.is_none() { log.push_str("\nBuild timed out after 90 seconds."); }
-    let pdf = job.join("document.pdf");
+    let pdf = work.join("document.pdf");
     let success = status.map(|s| s.success()).unwrap_or(false) && tokio::fs::metadata(&pdf).await.is_ok();
     let pdf_url = if success {
         let target = app.data.join(format!("{}.pdf", book.id));

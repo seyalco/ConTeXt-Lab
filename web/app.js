@@ -52,12 +52,12 @@ async function build() {
   try {
     await save();
     if (changeCount !== savedCount) throw new Error('Changes were made while saving. Please build again.');
-    const id = selectedBook;
+    const id = selectedBook; const buildStamp = changeCount;
     $('build-message').textContent = 'Building your PDF…'; $('build-message').classList.remove('error');
     const result = await api('/api/build', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ book_id: id, revision: workspace.revision }) });
     if (id !== selectedBook) { message('Build finished for another book. Select it and build again to preview.'); return; }
     $('build-log').textContent = result.log || 'No build output.';
-    $('build-message').textContent = result.success ? 'Your PDF is ready.' : 'The build did not finish. Open the build log for details.';
+    $('build-message').textContent = result.success ? (buildStamp === changeCount ? 'Your PDF is ready.' : 'PDF built from an earlier version. Save and build again for your latest changes.') : 'The build did not finish. Open the build log for details.';
     $('build-message').classList.toggle('error', !result.success);
     $('build-details').open = !result.success;
     if (result.success) { $('pdf').src = result.pdf_url; $('pdf').hidden = false; $('preview-empty').hidden = true; }

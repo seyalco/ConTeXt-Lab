@@ -27,7 +27,7 @@ func env(key, fallback string) string {
 	return fallback
 }
 func run() error {
-	port, err := strconv.Atoi(env("CONTEXT_LAB_PORT", "3000"))
+	port, err := strconv.Atoi(env("CONTEXT_LAB_PORT", "3321"))
 	if err != nil || port < 1 || port > 65535 {
 		return errors.New("CONTEXT_LAB_PORT must be between 1 and 65535")
 	}

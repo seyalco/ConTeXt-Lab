@@ -32,10 +32,10 @@ func fixture(t *testing.T) (http.Handler, *fakeRunner) {
 		t.Fatal(err)
 	}
 	runner := &fakeRunner{}
-	return New(app.New(store, runner), fstest.MapFS{"index.html": {Data: []byte("<!doctype html><title>ConTeXt Lab</title>")}}, "127.0.0.1:3000", ""), runner
+	return New(app.New(store, runner), fstest.MapFS{"index.html": {Data: []byte("<!doctype html><title>ConTeXt Lab</title>")}}, "127.0.0.1:3321", ""), runner
 }
 func call(h http.Handler, method, path string, data []byte) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(method, "http://127.0.0.1:3000"+path, bytes.NewReader(data))
+	req := httptest.NewRequest(method, "http://127.0.0.1:3321"+path, bytes.NewReader(data))
 	req.Header.Set("Content-Type", "application/json")
 	out := httptest.NewRecorder()
 	h.ServeHTTP(out, req)
@@ -99,7 +99,7 @@ func TestGuardsAndEmbeddedUI(t *testing.T) {
 	h, _ := fixture(t)
 	for _, kind := range []string{"host", "origin", "fetch-site"} {
 		t.Run(kind, func(t *testing.T) {
-			r := httptest.NewRequest("GET", "http://127.0.0.1:3000/api/workspace", nil)
+			r := httptest.NewRequest("GET", "http://127.0.0.1:3321/api/workspace", nil)
 			switch kind {
 			case "host":
 				r.Host = "evil.example"
@@ -122,7 +122,7 @@ func TestGuardsAndEmbeddedUI(t *testing.T) {
 	if ui.Header().Get("Content-Security-Policy") == "" {
 		t.Fatal("missing CSP")
 	}
-	r := httptest.NewRequest("PUT", "http://127.0.0.1:3000/api/workspace", io.NopCloser(strings.NewReader(`{}`)))
+	r := httptest.NewRequest("PUT", "http://127.0.0.1:3321/api/workspace", io.NopCloser(strings.NewReader(`{}`)))
 	out := httptest.NewRecorder()
 	h.ServeHTTP(out, r)
 	if out.Code != 400 {

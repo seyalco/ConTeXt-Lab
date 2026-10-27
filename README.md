@@ -15,7 +15,18 @@ This is a local, single-user development preview. AI providers, MCP, image gener
 
 ## Build and run
 
-Requirements: **Go 1.23+**, **Node.js 22.12+** and npm. In the repository directory:
+Requirements: **Go 1.23+**, **Node.js 22.12+** and npm.
+
+On Fedora, install the standard Go toolchain if `go` is not found:
+
+```sh
+sudo dnf install golang
+go version
+```
+
+Use the `golang` package, rather than selecting the alternative `gcc-go` compiler suggested by the shell. See the [Fedora Go installation guide](https://developer.fedoraproject.org/tech/languages/go/go-installation.html).
+
+In the repository directory:
 
 ```sh
 npm --prefix web ci
@@ -23,7 +34,7 @@ npm --prefix web run build
 go run ./cmd/context-lab
 ```
 
-Open **http://127.0.0.1:3000**. To produce a standalone executable:
+Open **http://127.0.0.1:3321**. To produce a standalone executable:
 
 ```sh
 mkdir -p bin
@@ -35,7 +46,7 @@ The executable includes the web assets. It requires neither Rust nor Node.js at 
 
 | Environment variable | Default | Purpose |
 | --- | --- | --- |
-| `CONTEXT_LAB_PORT` | `3000` | Nonzero local port |
+| `CONTEXT_LAB_PORT` | `3321` | Nonzero local port |
 | `CONTEXT_LAB_DATA` | `./data` | Private workspace and last successful PDFs |
 | `CONTEXT_LAB_IMAGE` | unset | Trusted local Podman image with `context` on `PATH` |
 | `CONTEXT_LAB_DEV_ORIGIN` | unset | Set to `http://127.0.0.1:5173` only for Vite development |

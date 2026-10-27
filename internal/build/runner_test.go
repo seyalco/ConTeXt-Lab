@@ -1,0 +1,71 @@
+package build
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+)
+
+func script(t *testing.T, body string) string {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("Linux container-runner fixture")
+	}
+	path := filepath.Join(t.TempDir(), "podman-fixture")
+	if err := os.WriteFile(path, []byte("#!/bin/sh\nif [ \"$1\" = rm ]; then exit 0; fi\n"+body), 0700); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+func TestSandboxCommandAndPDF(t *testing.T) {
+	exe := script(t, `network=no
+readonly=no
+work=
+for arg in "$@"; do
+ case "$arg" in
+  --network=none) network=yes;;
+  --read-only) readonly=yes;;
+  *:/work:rw,Z) work="${arg%:/work:rw,Z}";;
+ esac
+done
+[ "$network" = yes ] && [ "$readonly" = yes ] || exit 4
+[ -f "$work/document.tex" ] || exit 5
+printf '%%PDF-1.7\nfixture\n' > "$work/document.pdf"
+echo 'fixture compiled'
+`)
+	root := t.TempDir()
+	p := Podman{Image: "local-image", Executable: exe, TempDir: root}
+	result, err := p.Build(context.Background(), `\starttext Test \stoptext`)
+	if err != nil || !result.Success || !strings.HasPrefix(string(result.PDF), "%PDF-") {
+		t.Fatalf("result=%+v err=%v", result, err)
+	}
+	files, _ := os.ReadDir(root)
+	if len(files) != 0 {
+		t.Fatal("job directory leaked")
+	}
+}
+func TestFailureAndDeadline(t *testing.T) {
+	p := Podman{Image: "local-image", Executable: script(t, "echo 'unknown command'\nexit 1\n")}
+	result, err := p.Build(context.Background(), "test")
+	if err != nil || result.Success || !strings.Contains(result.Log, "unknown command") {
+		t.Fatalf("result=%+v err=%v", result, err)
+	}
+	p.Executable = script(t, "exec sleep 10\n")
+	p.Timeout = 50 * time.Millisecond
+	result, err = p.Build(context.Background(), "test")
+	if err != nil || result.Success || !strings.Contains(result.Log, "cancelled or timed out") {
+		t.Fatalf("result=%+v err=%v", result, err)
+	}
+}
+func TestLogCaptureIsBounded(t *testing.T) {
+	w := &tailWriter{}
+	_, _ = w.Write([]byte(strings.Repeat("a", 200000)))
+	_, _ = w.Write([]byte("last error"))
+	if len(w.String()) != 65536 || !strings.HasSuffix(w.String(), "last error") {
+		t.Fatal("incorrect bounded diagnostics")
+	}
+}

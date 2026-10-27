@@ -1,0 +1,173 @@
+package server
+
+import (
+	"encoding/json"
+	"errors"
+
+	"io"
+	"io/fs"
+	"net/http"
+	"os"
+
+	"strings"
+
+	"github.com/seyalco/ConTeXt-Lab/internal/app"
+	"github.com/seyalco/ConTeXt-Lab/internal/workspace"
+)
+
+type Server struct {
+	service   *app.Service
+	assets    fs.FS
+	authority string
+	devOrigin string
+}
+
+// New serves one local workspace. Authentication and remote hosting are deliberately not implied.
+func New(service *app.Service, assets fs.FS, authority, devOrigin string) http.Handler {
+	s := &Server{service: service, assets: assets, authority: authority, devOrigin: devOrigin}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/workspace", s.read)
+	mux.HandleFunc("PUT /api/workspace", s.save)
+	mux.HandleFunc("POST /api/build", s.compile)
+	mux.HandleFunc("GET /api/source/{id}", s.source)
+	mux.HandleFunc("GET /api/pdf/{id}", s.pdf)
+	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, map[string]string{"status": "ok", "backend": "go", "version": "0.2.0"})
+	})
+	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			http.NotFound(w, r)
+			return
+		}
+		if r.URL.Path == "/" {
+			if _, err := fs.Stat(s.assets, "index.html"); err != nil {
+				http.Error(w, "Build the interface with: npm --prefix web ci && npm --prefix web run build", http.StatusServiceUnavailable)
+				return
+			}
+		}
+		http.FileServer(http.FS(s.assets)).ServeHTTP(w, r)
+	})
+	return s.guard(mux)
+}
+func (s *Server) guard(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'self'; frame-src 'self'; base-uri 'none'; frame-ancestors 'none'")
+		if r.Host != s.authority {
+			http.Error(w, "Untrusted host", http.StatusForbidden)
+			return
+		}
+		origin := r.Header.Get("Origin")
+		if origin != "" && origin != "http://"+s.authority && (s.devOrigin == "" || origin != s.devOrigin) {
+			http.Error(w, "Untrusted origin", http.StatusForbidden)
+			return
+		}
+		if r.Header.Get("Sec-Fetch-Site") == "cross-site" {
+			http.Error(w, "Cross-site requests are not permitted", http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+func writeJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	_ = json.NewEncoder(w).Encode(v)
+}
+func decode(w http.ResponseWriter, r *http.Request, v any) error {
+	if strings.Split(r.Header.Get("Content-Type"), ";")[0] != "application/json" {
+		return errors.New("expected application/json")
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, workspace.MaxBytes)
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		return err
+	}
+	if err := dec.Decode(&struct{}{}); err != io.EOF {
+		return errors.New("expected a single JSON object")
+	}
+	return nil
+}
+func (s *Server) read(w http.ResponseWriter, r *http.Request) {
+	value, err := s.service.Workspace()
+	if err != nil {
+		http.Error(w, "Cannot read workspace", 500)
+		return
+	}
+	writeJSON(w, value)
+}
+func (s *Server) save(w http.ResponseWriter, r *http.Request) {
+	var value workspace.Workspace
+	if err := decode(w, r, &value); err != nil {
+		http.Error(w, err.Error(), 400)
+		return
+	}
+	if err := value.Normalize(); err != nil {
+		http.Error(w, err.Error(), 400)
+		return
+	}
+	result, err := s.service.Save(value)
+	if errors.Is(err, workspace.ErrConflict) {
+		http.Error(w, err.Error(), 409)
+		return
+	}
+	if err != nil {
+		http.Error(w, "Cannot save workspace: "+err.Error(), 500)
+		return
+	}
+	writeJSON(w, result)
+}
+func (s *Server) source(w http.ResponseWriter, r *http.Request) {
+	source, err := s.service.Source(r.PathValue("id"))
+	if err != nil {
+		http.Error(w, "Book not found", 404)
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	_, _ = io.WriteString(w, source)
+}
+func (s *Server) compile(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		BookID   string `json:"book_id"`
+		Revision uint64 `json:"revision"`
+	}
+	if err := decode(w, r, &req); err != nil {
+		http.Error(w, err.Error(), 400)
+		return
+	}
+	result, err := s.service.Build(r.Context(), req.BookID, req.Revision)
+	if errors.Is(err, workspace.ErrConflict) || errors.Is(err, app.ErrBusy) {
+		http.Error(w, err.Error(), 409)
+		return
+	}
+	if errors.Is(err, os.ErrNotExist) {
+		http.Error(w, "Book not found", 404)
+		return
+	}
+	if err != nil {
+		http.Error(w, err.Error(), 503)
+		return
+	}
+	writeJSON(w, result)
+}
+func (s *Server) pdf(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if !workspace.ValidID(id) {
+		http.NotFound(w, r)
+		return
+	}
+	f, err := s.service.PDF(id)
+	if err != nil {
+		http.Error(w, "No successful PDF yet", 404)
+		return
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "application/pdf")
+	http.ServeContent(w, r, id+".pdf", info.ModTime(), f)
+}

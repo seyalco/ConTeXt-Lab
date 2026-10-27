@@ -1,0 +1,110 @@
+package workspace
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+)
+
+func TestConcurrentSaveAndRestart(t *testing.T) {
+	store, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	original, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	results := make(chan error, 2)
+	for range 2 {
+		wg.Add(1)
+		go func() { defer wg.Done(); _, err := store.Save(original); results <- err }()
+	}
+	wg.Wait()
+	close(results)
+	success, conflict := 0, 0
+	for err := range results {
+		switch {
+		case err == nil:
+			success++
+		case errors.Is(err, ErrConflict):
+			conflict++
+		default:
+			t.Fatal(err)
+		}
+	}
+	if success != 1 || conflict != 1 {
+		t.Fatalf("success=%d conflict=%d", success, conflict)
+	}
+	reopened, err := Open(store.Dir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := reopened.Load()
+	if err != nil || loaded.Revision != 1 {
+		t.Fatalf("revision=%d err=%v", loaded.Revision, err)
+	}
+}
+func TestCorruptAndFutureDataAreNotOverwritten(t *testing.T) {
+	for _, data := range []string{`not JSON`, `{"schema_version":999}`} {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "workspace.json")
+		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Open(dir); err == nil {
+			t.Fatal("expected invalid data rejection")
+		}
+		actual, _ := os.ReadFile(path)
+		if string(actual) != data {
+			t.Fatal("existing data changed")
+		}
+	}
+}
+func TestSchemaValidation(t *testing.T) {
+	cases := map[string]func(*Workspace){
+		"traversal":         func(w *Workspace) { w.Books[0].ID = "../outside" },
+		"missing template":  func(w *Workspace) { w.Books[0].TemplateID = "absent" },
+		"duplicate":         func(w *Workspace) { w.Skills[0].ID = w.Books[0].ID },
+		"invalid heading":   func(w *Workspace) { w.Books[0].Document.Content[0].Attrs.Level = 9 },
+		"injected node":     func(w *Workspace) { w.Books[0].Document.Content[0].Type = "html" },
+		"ambiguous content": func(w *Workspace) { w.Books[0].Body = "unrelated source" },
+		"inline block":      func(w *Workspace) { w.Books[0].Document.Content = []Node{{Type: "text", Text: "bad"}} },
+	}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			w := Default()
+			mutate(&w)
+			if err := w.Validate(); err == nil {
+				t.Fatal("expected rejection")
+			}
+		})
+	}
+	data, _ := json.Marshal(Default())
+	if _, err := Decode(append(data, []byte(` {}`)...)); err == nil {
+		t.Fatal("accepted trailing JSON")
+	}
+}
+func TestStructuredExportEscapesTextAndPreservesRawSource(t *testing.T) {
+	w := Default()
+	w.Books[0].Document = &Node{Type: "doc", Content: []Node{{Type: "paragraph", Content: []Node{{Type: "text", Text: `سلام 50% \stoptext {x} #_&$`, Marks: []Mark{{Type: "strong"}}}}}}}
+	if err := w.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	source := Source(w.Books[0], w.Templates[0])
+	if strings.Contains(source, `50% \stoptext`) || !strings.Contains(source, `\letterbackslash{}stoptext`) || !strings.Contains(source, "سلام") {
+		t.Fatal(source)
+	}
+	if strings.Count(source, `\starttext`) != 1 || strings.Count(source, `\stoptext`) != 1 {
+		t.Fatal("broken wrapper")
+	}
+	raw := Book{Mode: "source", Body: `\startMPcode draw origin; \stopMPcode`}
+	if Content(raw) != raw.Body {
+		t.Fatal("raw source was altered")
+	}
+}

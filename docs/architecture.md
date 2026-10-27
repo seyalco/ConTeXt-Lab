@@ -17,29 +17,33 @@
 
 Future MCP and AI adapters must call `internal/app` operations instead of maintaining their own filesystem mutation or build paths. Current MCP and AI functionality is not implemented.
 
-## Content and design are different data
+## Content, templates and generated projects
 
-A structured book's canonical content is a validated document tree. The writing editor stays mounted while switching to sources/media so insertion can preserve its selection and history. A template's canonical source is its setup code. Export joins an immutable saved book/template snapshot into a build input. Generated ConTeXt is a derived artifact, never a second editable source of truth.
+`Book.entries` holds independent language-specific ordered pages. Each page stores a structured document tree, or preserved raw ConTeXt for migrated content. A page title and heading kind produce its own section file. There is no promise to round-trip arbitrary TeX through ProseMirror. Citations remain per-book records exported as footnotes.
 
-Source-mode books explicitly opt into raw ConTeXt. There is no promise to round-trip arbitrary TeX, Lua or MetaPost through ProseMirror. The two book modes do not automatically convert into each other. This prevents silent corruption or loss of advanced source code.
+A template owns its configurable stage order, language profiles, output profiles, named setup files, font/image attachments, cover/author defaults and reusable components. Stages are exclusively template-building navigation. Writing has language/page navigation and content-oriented tabs. Adding or hiding a stage never deletes design data.
 
-Structured export currently supports paragraphs, headings (levels 1–6), strong/emphasis/monospace marks, quotations, hard breaks, code blocks and rules, image figures, and citations resolved from per-book source records. Citations currently export as footnotes rather than a full publication dataset. It escapes TeX-special characters in text. Tables, custom template nodes, math and semantic TeX diagnostics remain future work; the build layer extracts explicit engine file/line errors only. CodeMirror is a general source editor here; a ConTeXt-specific language service is not implemented.
+Components have stable IDs, names, a kind (symbol/formula/MetaPost) and trusted source definitions. Writing inserts an ID node; generated setup defines the corresponding macro. Changes to definitions therefore apply to existing pages. Component properties, versioned schemas and arbitrary user-designed visual editors remain future work.
 
-Custom components should eventually be declared by a versioned template manifest. Each component needs a stable identifier, content/property schema, editor presentation, and an explicit ConTeXt export mapping. Template-defined code is trusted and must not be confused with escaped author text.
+`internal/workspace/project.go` is the sole standard-project generator for builds, file inspection and ZIP exports. `Setups` contains shared design, `Sources` contains resources, `Languages/<entry>/Sections` contains content, and `Variants/<entry>/<output>` contains entry points and profile layout. Compile from the project root. All variants share definitions and resources; each root selects exactly one language and output. See [project format](project-format.md).
+
+Cover previews have separate targets. Author cover preview uses the entry's content; template cover preview uses template defaults. Both omit page bodies, body references and body-only images. A preview draft in HTML is explicitly not the final PDF design.
 
 ## Persistence and concurrency
 
 The local workspace uses a single versioned JSON file. Validation rejects duplicate/unsafe IDs, broken template references, invalid document shapes, unknown fields and unsupported schema versions. An optimistic revision prevents a stale tab overwriting a newer save. Writes use a temporary file, sync, and rename. This is a one-instance local persistence layer, not a distributed database or multi-user transaction system.
 
-PDFs are retained separately and published only after success. A busy build is rejected instead of queuing unbounded HTTP requests. A future durable queue can replace this behind the service interface. Multiple instances must not share the same data directory.
+Schema v1 workspaces are normalized in memory into schema v2. The first save preserves the exact original bytes in a timestamped backup. Original setup stays together in `Setups/components.tex` until a reviewed split; migration never guesses how arbitrary TeX should be divided.
+
+PDFs are retained per book, language entry, output and target, and published only after success. A busy build is rejected instead of queuing unbounded HTTP requests. A future durable queue can replace this behind the service interface. Multiple instances must not share the same data directory.
 
 ## Resource snapshots
 
 Images use generated `.png`/`.jpg` IDs; fonts use `.ttf`/`.otf` IDs. File paths supplied by the client are never used as host paths. Uploads are bounded and raster images fully decoded after dimension checks. Font uploads check standalone SFNT headers/table bounds without parsing glyphs on the host. The compiler processes the actual font data in its isolated environment.
 
-A structured book includes only referenced image IDs and the selected template's attached font IDs. A raw-source book includes the library because TeX may resolve resources dynamically. Fonts belong to templates; media and source records are reached from the writing tabs. ZIP output separates author content and setup and carries the selected resource snapshot. The PDF restoration endpoint shows the last successful output, which can be older than current edits.
+A book includes images referenced across its entries, explicitly attached raw-content images, template images and attached fonts. Dynamic raw TeX resource references require explicit attachment. Fonts and design images belong to templates; author media and source records are reached from the writing tabs. ZIP output separates author content and setup and carries the selected resource snapshot. The PDF restoration endpoint shows the last successful output, which can be older than current edits.
 
-`web/src/persianPreset.ts` follows AdvancedKit's features, bidi (`global`/`one`), variable weights and color fallback. Uploaded filenames are substituted explicitly. It creates a new template rather than overwriting an existing design.
+`web/src/persianPreset.ts` follows AdvancedKit's features, bidi (`global`/`one`), variable weights and color fallback. Uploaded filenames are substituted explicitly. It clones the design and adds or updates its Persian language typography, preserving existing entries.
 
 ## Compiler boundary
 

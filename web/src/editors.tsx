@@ -40,6 +40,14 @@ const schema = new Schema({
         ];
       },
     },
+    component: {
+      group: "block",
+      atom: true,
+      attrs: { component_id: {}, label: { default: "Reusable block" } },
+      toDOM(node) {
+        return ["div", { class: "doc-component" }, node.attrs.label];
+      },
+    },
     citation: {
       inline: true,
       group: "inline",
@@ -125,6 +133,7 @@ export const SourceEditor = forwardRef<
   return <div className="source-editor" ref={host} />;
 });
 export interface WritingHandle {
+  insertComponent(id: string, label: string): void;
   insertFigure(id: string, caption: string, width: number): void;
   insertCitation(id: string): void;
 }
@@ -200,6 +209,19 @@ export const WritingEditor = forwardRef<
             editor.state.tr
               .replaceSelectionWith(
                 schema.nodes.figure.create({ asset_id: id, caption, width }),
+              )
+              .scrollIntoView(),
+          );
+          editor.focus();
+        }
+      },
+      insertComponent(id, label) {
+        const editor = view.current;
+        if (editor) {
+          editor.dispatch(
+            editor.state.tr
+              .replaceSelectionWith(
+                schema.nodes.component.create({ component_id: id, label }),
               )
               .scrollIntoView(),
           );

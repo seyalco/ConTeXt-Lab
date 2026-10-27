@@ -27,11 +27,9 @@ ${fallback}
 \\stoptypescript
 \\definetypeface[labpersian][rm][serif][labpersian][default]${emojiFont ? "[fallbacks=labemoji]" : ""}
 \\setupbodyfont[labpersian,12pt]
-\\setuppapersize[A5]
 \\mainlanguage[fa]
 \\setupdirections[bidi=global,method=one]
 \\setupalign[r2l]
-\\setupwhitespace[halfline]
 \\setupuserpagenumber[numberconversion=persiandecimals]
 \\definestartstop[LTR][before={\\begingroup\\lefttoright},after=\\endgroup]
 \\definestartstop[RTL][before={\\begingroup\\righttoleft},after=\\endgroup]

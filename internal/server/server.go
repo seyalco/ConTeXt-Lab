@@ -37,8 +37,9 @@ func New(service *app.Service, assets fs.FS, authority, devOrigin string) http.H
 	mux.HandleFunc("POST /api/assets", s.uploadAsset)
 	mux.HandleFunc("GET /api/assets/{id}", s.asset)
 	mux.HandleFunc("GET /api/export/{id}", s.export)
+	mux.HandleFunc("GET /api/project/{id}", s.project)
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, map[string]string{"status": "ok", "backend": "go", "version": "0.3.0"})
+		writeJSON(w, map[string]string{"status": "ok", "backend": "go", "version": "0.5.0"})
 	})
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/") {
@@ -137,12 +138,22 @@ func (s *Server) compile(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		BookID   string `json:"book_id"`
 		Revision uint64 `json:"revision"`
+		Target   string `json:"target"`
+		OutputID string `json:"output_id"`
+		EntryID  string `json:"entry_id"`
 	}
 	if err := decode(w, r, &req); err != nil {
 		http.Error(w, err.Error(), 400)
 		return
 	}
-	result, err := s.service.Build(r.Context(), req.BookID, req.Revision)
+	if req.Target == "" {
+		req.Target = "book"
+	}
+	if req.Target != "book" && req.Target != "cover" && req.Target != "template-cover" {
+		http.Error(w, "Unknown build target", 400)
+		return
+	}
+	result, err := s.service.BuildOutput(r.Context(), req.BookID, req.Revision, req.Target, req.OutputID, req.EntryID)
 	if errors.Is(err, workspace.ErrConflict) || errors.Is(err, app.ErrBusy) {
 		http.Error(w, err.Error(), 409)
 		return
@@ -163,7 +174,11 @@ func (s *Server) pdf(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	f, err := s.service.PDF(id)
+	target := r.URL.Query().Get("target")
+	if target == "" {
+		target = "book"
+	}
+	f, err := s.service.PDFTarget(id, target, r.URL.Query().Get("output_id"), r.URL.Query().Get("entry_id"))
 	if err != nil {
 		http.Error(w, "No successful PDF yet", 404)
 		return
@@ -249,4 +264,17 @@ func (s *Server) export(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", `attachment; filename="context-lab-project.zip"`)
 	_, _ = w.Write(data)
+}
+
+func (s *Server) project(w http.ResponseWriter, r *http.Request) {
+	target := r.URL.Query().Get("target")
+	if target == "" {
+		target = "book"
+	}
+	files, err := s.service.ProjectFiles(r.PathValue("id"), target)
+	if err != nil {
+		http.Error(w, err.Error(), 400)
+		return
+	}
+	writeJSON(w, files)
 }

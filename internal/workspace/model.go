@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-const SchemaVersion = 1
+const SchemaVersion = 2
 const MaxBytes = 4 << 20
 
 // Body is canonical only for source-mode books.
@@ -16,11 +16,72 @@ const MaxBytes = 4 << 20
 type Book struct {
 	ID         string      `json:"id"`
 	Title      string      `json:"title"`
-	Body       string      `json:"body"`
+	Body       string      `json:"body,omitempty"`
 	TemplateID string      `json:"template_id"`
 	Mode       string      `json:"mode,omitempty"`
 	Document   *Node       `json:"document,omitempty"`
 	References []Reference `json:"references,omitempty"`
+	Entries    []Entry     `json:"entries"`
+	EntryID    string      `json:"entry_id"`
+	Images     []string    `json:"images,omitempty"`
+	Author     Author      `json:"author"`
+	OutputID   string      `json:"output_id"`
+}
+type Entry struct {
+	ID         string    `json:"id"`
+	Name       string    `json:"name"`
+	LanguageID string    `json:"language_id"`
+	Sections   []Section `json:"sections"`
+	Cover      Cover     `json:"cover"`
+}
+type LanguageProfile struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Code       string `json:"code"`
+	Direction  string `json:"direction"`
+	Typography string `json:"typography"`
+}
+type Author struct {
+	Name         string `json:"name"`
+	Organization string `json:"organization"`
+	Email        string `json:"email"`
+}
+type OutputProfile struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	PaperSize string `json:"paper_size"`
+	Layout    string `json:"layout"`
+	WidthMM   int    `json:"width_mm,omitempty"`
+	HeightMM  int    `json:"height_mm,omitempty"`
+}
+type Component struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Kind   string `json:"kind"`
+	Source string `json:"source"`
+}
+type Section struct {
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	Kind     string `json:"kind"`
+	Format   string `json:"format"`
+	Document *Node  `json:"document,omitempty"`
+	Source   string `json:"source,omitempty"`
+}
+type Cover struct {
+	Enabled  bool   `json:"enabled"`
+	Title    string `json:"title"`
+	Subtitle string `json:"subtitle"`
+	Author   string `json:"author"`
+	Date     string `json:"date"`
+	ImageID  string `json:"image_id,omitempty"`
+}
+type SetupFiles struct {
+	Layout     string `json:"layout"`
+	Typography string `json:"typography"`
+	Components string `json:"components"`
+	Cover      string `json:"cover"`
+	References string `json:"references"`
 }
 type Reference struct {
 	ID     string `json:"id"`
@@ -30,10 +91,18 @@ type Reference struct {
 	URL    string `json:"url"`
 }
 type Template struct {
-	ID     string   `json:"id"`
-	Name   string   `json:"name"`
-	Setup  string   `json:"setup"`
-	Assets []string `json:"assets,omitempty"`
+	ID             string            `json:"id"`
+	Name           string            `json:"name"`
+	Setup          string            `json:"setup,omitempty"`
+	Setups         SetupFiles        `json:"setups"`
+	Outputs        []OutputProfile   `json:"outputs"`
+	Components     []Component       `json:"components,omitempty"`
+	Assets         []string          `json:"assets,omitempty"`
+	Images         []string          `json:"images,omitempty"`
+	Workflow       []string          `json:"workflow"`
+	Languages      []LanguageProfile `json:"languages"`
+	AuthorDefaults Author            `json:"author_defaults"`
+	CoverDefaults  Cover             `json:"cover_defaults"`
 }
 type Skill struct {
 	ID           string `json:"id"`
@@ -61,6 +130,8 @@ type Attributes struct {
 	Caption     string `json:"caption,omitempty"`
 	Width       int    `json:"width,omitempty"`
 	ReferenceID string `json:"reference_id,omitempty"`
+	ComponentID string `json:"component_id,omitempty"`
+	Label       string `json:"label,omitempty"`
 }
 type Mark struct {
 	Type string `json:"type"`
@@ -76,16 +147,63 @@ var diagnoseSkill string
 //go:embed builtin/metapost.md
 var metapostSkill string
 
+//go:embed builtin/standardize.md
+var standardizeSkill string
+
+func EmptyDocument() *Node { return &Node{Type: "doc", Content: []Node{{Type: "paragraph"}}} }
 func Default() Workspace {
-	return Workspace{SchemaVersion: SchemaVersion, Books: []Book{{ID: "welcome", Title: "A new beginning", TemplateID: "simple", Mode: "structured", Document: &Node{Type: "doc", Content: []Node{{Type: "heading", Attrs: &Attributes{Level: 1}, Content: []Node{{Type: "text", Text: "A new beginning"}}}, {Type: "paragraph", Content: []Node{{Type: "text", Text: "Your words belong here. Start writing, and make this book your own."}}}}}}},
-		Templates: []Template{{ID: "simple", Name: "Simple book", Setup: "% Shared design, separate from your words.\n\\setuppapersize[A5]\n\\setupbodyfont[11pt]\n\\setupwhitespace[medium]\n"}},
-		Skills:    []Skill{{ID: "diagnose", Name: "Diagnose a build", Scope: "General", Instructions: diagnoseSkill}, {ID: "metapost", Name: "MetaPost", Scope: "General", Instructions: metapostSkill}}}
+	section := Section{ID: "body", Title: "A new beginning", Kind: "chapter", Format: "structured", Document: &Node{Type: "doc", Content: []Node{{Type: "paragraph", Content: []Node{{Type: "text", Text: "Your words belong here. Start writing, and make this book your own."}}}}}}
+	return Workspace{SchemaVersion: SchemaVersion, Books: []Book{{ID: "welcome", Title: "A new beginning", TemplateID: "simple", Entries: []Entry{{ID: "en", Name: "English", LanguageID: "en", Sections: []Section{section}, Cover: Cover{Title: "A new beginning"}}}, EntryID: "en", OutputID: "reading"}}, Templates: []Template{{ID: "simple", Name: "Simple book", Workflow: DefaultWorkflow(), Languages: []LanguageProfile{{ID: "en", Name: "English", Code: "en", Direction: "ltr"}}, Outputs: []OutputProfile{{ID: "reading", Name: "Reading copy", PaperSize: "A5"}, {ID: "print", Name: "Print copy", PaperSize: "A4"}}, Setups: SetupFiles{Layout: "\\setupwhitespace[medium]\n", Typography: "\\setupbodyfont[11pt]\n"}}}, Skills: []Skill{{ID: "standardize", Name: "Standardize a project", Scope: "General", Instructions: standardizeSkill}, {ID: "diagnose", Name: "Diagnose a build", Scope: "General", Instructions: diagnoseSkill}, {ID: "metapost", Name: "MetaPost", Scope: "General", Instructions: metapostSkill}}}
 }
 
-// Normalize validates a supported workspace format without rewriting disk data.
+// Normalize upgrades only our known v1 preview, never an arbitrary ConTeXt project.
 func (w *Workspace) Normalize() error {
-	if w.SchemaVersion != SchemaVersion {
-		return errors.New("unsupported workspace schema version; use a compatible application")
+	if w.SchemaVersion == 1 {
+		for i := range w.Books {
+			b := &w.Books[i]
+			if len(b.Entries) > 0 {
+				return errors.New("ambiguous legacy book data")
+			}
+			section := Section{ID: "body", Title: "Main text", Kind: "text"}
+			if b.Mode == "source" {
+				section.Format = "context"
+				section.Source = b.Body
+				b.Images = regexp.MustCompile(`[a-f0-9]{32}\.(png|jpg)`).FindAllString(b.Body, -1)
+				seenImages := map[string]bool{}
+				var images []string
+				for _, id := range b.Images {
+					if !seenImages[id] {
+						images = append(images, id)
+						seenImages[id] = true
+					}
+				}
+				b.Images = images
+			} else if b.Mode == "structured" {
+				section.Format = "structured"
+				section.Document = b.Document
+			} else {
+				return errors.New("unknown legacy book mode")
+			}
+			b.Entries = []Entry{{ID: "original", Name: "Original text", LanguageID: "original", Sections: []Section{section}, Cover: Cover{Title: b.Title}}}
+			b.EntryID = "original"
+			b.Body = ""
+			b.Mode = ""
+			b.Document = nil
+
+			b.OutputID = "original"
+		}
+		for i := range w.Templates {
+			t := &w.Templates[i]
+			if t.Setups != (SetupFiles{}) {
+				return errors.New("ambiguous legacy setup data")
+			}
+			t.Workflow = DefaultWorkflow()
+			t.Languages = []LanguageProfile{{ID: "original", Name: "Original typography"}}
+			t.Outputs = []OutputProfile{{ID: "original", Name: "Original layout"}}
+			t.Setups.Components = t.Setup
+			t.Setup = ""
+		}
+		w.SchemaVersion = SchemaVersion
 	}
 	return w.Validate()
 }
@@ -113,6 +231,64 @@ func (w Workspace) Validate() error {
 			return err
 		}
 		templates[t.ID] = true
+		if err := validateWorkflow(t.Workflow); err != nil {
+			return err
+		}
+		if len(t.Languages) < 1 || len(t.Languages) > 20 {
+			return errors.New("a template needs between 1 and 20 languages")
+		}
+		languageIDs := map[string]bool{}
+		for _, l := range t.Languages {
+			if !ValidID(l.ID) || languageIDs[l.ID] || l.Name == "" || (l.Direction != "" && l.Direction != "ltr" && l.Direction != "rtl") || (l.Code != "" && !languageCode.MatchString(l.Code)) {
+				return errors.New("invalid template language")
+			}
+			languageIDs[l.ID] = true
+		}
+		if len(t.AuthorDefaults.Name) > 1000 || len(t.AuthorDefaults.Organization) > 1000 || len(t.AuthorDefaults.Email) > 500 || len(t.CoverDefaults.Title) > 1000 || len(t.CoverDefaults.Subtitle) > 2000 || len(t.CoverDefaults.Author) > 1000 || len(t.CoverDefaults.Date) > 200 {
+			return errors.New("template metadata field is too long")
+		}
+		if t.CoverDefaults.ImageID != "" && !assetPattern.MatchString(t.CoverDefaults.ImageID) {
+			return errors.New("invalid default cover image")
+		}
+		if len(t.Images) > 100 {
+			return errors.New("too many template images")
+		}
+		for _, id := range t.Images {
+			if !assetPattern.MatchString(id) {
+				return errors.New("invalid template image")
+			}
+		}
+
+		if t.Setup != "" {
+			return errors.New("use named setup files in a standard template")
+		}
+		if len(t.Outputs) < 1 || len(t.Outputs) > 20 {
+			return errors.New("a template needs between 1 and 20 output profiles")
+		}
+		outputs := map[string]bool{}
+		for _, o := range t.Outputs {
+			if !ValidID(o.ID) || outputs[o.ID] {
+				return errors.New("invalid or duplicate output ID")
+			}
+			outputs[o.ID] = true
+			if o.PaperSize == "custom" && (o.WidthMM < 20 || o.WidthMM > 2000 || o.HeightMM < 20 || o.HeightMM > 2000) {
+				return errors.New("custom page dimensions must be between 20 and 2000 mm")
+			}
+			if o.PaperSize != "" && o.PaperSize != "A4" && o.PaperSize != "A5" && o.PaperSize != "letter" && o.PaperSize != "custom" {
+				return errors.New("unsupported paper size")
+			}
+		}
+		componentIDs := map[string]bool{}
+		if len(t.Components) > 200 {
+			return errors.New("too many template components")
+		}
+		for _, c := range t.Components {
+			if !ValidID(c.ID) || componentIDs[c.ID] || strings.TrimSpace(c.Name) == "" || (c.Kind != "symbol" && c.Kind != "formula" && c.Kind != "metapost") {
+				return errors.New("invalid template component")
+			}
+			componentIDs[c.ID] = true
+		}
+
 		if len(t.Assets) > 20 {
 			return errors.New("a template can attach up to 20 fonts")
 		}
@@ -136,6 +312,28 @@ func (w Workspace) Validate() error {
 		if !templates[b.TemplateID] {
 			return errors.New("a book references a missing template")
 		}
+		var selected Template
+		for _, t := range w.Templates {
+			if t.ID == b.TemplateID {
+				selected = t
+			}
+		}
+		foundOutput := false
+		for _, o := range selected.Outputs {
+			if o.ID == b.OutputID {
+				foundOutput = true
+			}
+		}
+		if !foundOutput {
+			return errors.New("book references a missing output profile")
+		}
+		if len(b.Author.Name) > 1000 || len(b.Author.Organization) > 1000 || len(b.Author.Email) > 500 {
+			return errors.New("author field is too long")
+		}
+		componentIDs := map[string]bool{}
+		for _, c := range selected.Components {
+			componentIDs[c.ID] = true
+		}
 		refs := map[string]bool{}
 		if len(b.References) > 500 {
 			return errors.New("too many book references")
@@ -146,28 +344,88 @@ func (w Workspace) Validate() error {
 			}
 			refs[r.ID] = true
 		}
-		if err := validateReferences(b.Document, refs); err != nil {
-			return err
+		if b.Mode != "" || b.Document != nil || b.Body != "" {
+			return errors.New("standard books store content in sections")
 		}
-		switch b.Mode {
-		case "source":
-			if b.Document != nil {
-				return errors.New("source books cannot also contain structured content")
-			}
-		case "structured":
-			if b.Body != "" {
-				return errors.New("structured books cannot also contain raw source")
-			}
-			if b.Document == nil || b.Document.Type != "doc" {
-				return errors.New("structured books require a document")
-			}
-			count := 0
-			if err := validateNode(*b.Document, "", 0, &count); err != nil {
-				return err
-			}
-		default:
-			return errors.New("unknown book mode")
+		if len(b.Entries) < 1 || len(b.Entries) > 20 {
+			return errors.New("a book needs between 1 and 20 language entries")
 		}
+		imageIDs := map[string]bool{}
+		if len(b.Images) > 100 {
+			return errors.New("too many declared images")
+		}
+		for _, id := range b.Images {
+			if !assetPattern.MatchString(id) || imageIDs[id] {
+				return errors.New("invalid or duplicate declared image")
+			}
+			imageIDs[id] = true
+		}
+		entryIDs, entryLanguages := map[string]bool{}, map[string]bool{}
+		selectedEntry := false
+		for _, entry := range b.Entries {
+			found := false
+			for _, l := range selected.Languages {
+				if l.ID == entry.LanguageID {
+					found = true
+				}
+			}
+			if !ValidID(entry.ID) || entryIDs[entry.ID] || !found || entryLanguages[entry.LanguageID] {
+				return errors.New("invalid, duplicate, or unbound language entry")
+			}
+			entryIDs[entry.ID] = true
+			entryLanguages[entry.LanguageID] = true
+			if entry.ID == b.EntryID {
+				selectedEntry = true
+			}
+			if entry.Cover.ImageID != "" && !assetPattern.MatchString(entry.Cover.ImageID) {
+				return errors.New("invalid cover image")
+			}
+			if len(entry.Cover.Title) > 1000 || len(entry.Cover.Subtitle) > 2000 || len(entry.Cover.Author) > 1000 || len(entry.Cover.Date) > 200 {
+				return errors.New("cover field is too long")
+			}
+			if len(entry.Sections) < 1 || len(entry.Sections) > 200 {
+				return errors.New("an entry needs between 1 and 200 pages")
+			}
+			sections := map[string]bool{}
+			for _, section := range entry.Sections {
+				if !ValidID(section.ID) || section.ID == "cover" || sections[section.ID] {
+					return errors.New("invalid or duplicate section ID")
+				}
+				sections[section.ID] = true
+				if section.Kind != "chapter" && section.Kind != "section" && section.Kind != "text" {
+					return errors.New("invalid section kind")
+				}
+				if len(section.Title) > 1000 {
+					return errors.New("section title is too long")
+				}
+				switch section.Format {
+				case "structured":
+					if section.Source != "" || section.Document == nil || section.Document.Type != "doc" {
+						return errors.New("structured sections require only a document tree")
+					}
+					count := 0
+					if err := validateNode(*section.Document, "", 0, &count); err != nil {
+						return err
+					}
+					if err := validateComponents(section.Document, componentIDs); err != nil {
+						return err
+					}
+					if err := validateReferences(section.Document, refs); err != nil {
+						return err
+					}
+				case "context":
+					if section.Document != nil {
+						return errors.New("ConTeXt sections cannot also contain a document tree")
+					}
+				default:
+					return errors.New("unknown section format")
+				}
+			}
+		}
+		if !selectedEntry {
+			return errors.New("book references a missing language entry")
+		}
+
 	}
 	return nil
 }
@@ -189,6 +447,10 @@ func validateNode(n Node, parent string, depth int, count *int) error {
 	case "citation":
 		if !inline || parent == "code_block" || n.Attrs == nil || !ValidID(n.Attrs.ReferenceID) || len(n.Content) > 0 {
 			return errors.New("invalid citation")
+		}
+	case "component":
+		if (parent != "doc" && parent != "blockquote") || n.Attrs == nil || !ValidID(n.Attrs.ComponentID) || len(n.Content) > 0 || len(n.Attrs.Label) > 200 {
+			return errors.New("invalid component node")
 		}
 	case "figure":
 		if (parent != "doc" && parent != "blockquote") || n.Attrs == nil || !assetPattern.MatchString(n.Attrs.AssetID) || n.Attrs.Width < 10 || n.Attrs.Width > 100 || len(n.Content) > 0 || len(n.Attrs.Caption) > 2000 {
@@ -311,8 +573,10 @@ func nodeTeX(n Node, refs map[string]Reference) string {
 			text += ". " + r.URL
 		}
 		return "\\footnote{" + EscapeTeX(text) + "}"
+	case "component":
+		return "\\getvalue{lab:component:" + n.Attrs.ComponentID + "}\n\n"
 	case "figure":
-		return fmt.Sprintf("\\placefigure[here]{%s}{\\externalfigure[%s][width=%.2f\\textwidth]}\n\n", EscapeTeX(n.Attrs.Caption), n.Attrs.AssetID, float64(n.Attrs.Width)/100)
+		return fmt.Sprintf("\\placefigure[here]{%s}{\\externalfigure[Sources/Images/%s][width=%.2f\\textwidth]}\n\n", EscapeTeX(n.Attrs.Caption), n.Attrs.AssetID, float64(n.Attrs.Width)/100)
 	case "hard_break":
 		return "\\crlf\n"
 	case "horizontal_rule":
@@ -322,16 +586,81 @@ func nodeTeX(n Node, refs map[string]Reference) string {
 	}
 	return ""
 }
-func Content(b Book) string {
-	if b.Mode == "structured" && b.Document != nil {
-		refs := map[string]Reference{}
-		for _, r := range b.References {
-			refs[r.ID] = r
+func SectionContent(section Section, refs []Reference) string {
+	var content string
+	if section.Format == "context" {
+		content = section.Source
+	} else {
+		byID := map[string]Reference{}
+		for _, r := range refs {
+			byID[r.ID] = r
 		}
-		return nodeTeX(*b.Document, refs)
+		content = nodeTeX(*section.Document, byID)
 	}
-	return b.Body
+	if section.Kind == "chapter" || section.Kind == "section" {
+		content = "\\" + section.Kind + "{" + EscapeTeX(section.Title) + "}\n\n" + content
+	}
+	return content
 }
-func Source(b Book, t Template) string {
-	return t.Setup + "\n\\starttext\n" + Content(b) + "\n\\stoptext\n"
+func FindEntry(b Book, id string) (Entry, bool) {
+	for _, entry := range b.Entries {
+		if entry.ID == id {
+			return entry, true
+		}
+	}
+	return Entry{}, false
+}
+func Content(b Book) string {
+	entry, _ := FindEntry(b, b.EntryID)
+	var out strings.Builder
+	for _, s := range entry.Sections {
+		out.WriteString(SectionContent(s, b.References))
+		out.WriteString("\n")
+	}
+	return out.String()
+}
+func BookFigureIDs(b Book) []string {
+	var ids []string
+	for _, entry := range b.Entries {
+		for _, s := range entry.Sections {
+			ids = append(ids, FigureIDs(s.Document)...)
+		}
+		if entry.Cover.ImageID != "" {
+			ids = append(ids, entry.Cover.ImageID)
+		}
+	}
+	return ids
+}
+func Source(b Book, t Template) string { return StandardProject(b, t, "book").Main }
+
+var languageCode = regexp.MustCompile(`^[a-zA-Z-]{2,32}$`)
+var WorkflowSteps = map[string]bool{"author": true, "cover": true, "references": true, "media": true, "fonts": true, "layout": true, "languages": true, "symbols": true, "formulas": true, "metapost": true}
+
+func DefaultWorkflow() []string { return []string{"languages", "layout", "fonts", "cover"} }
+func validateWorkflow(steps []string) error {
+	if len(steps) > len(WorkflowSteps) {
+		return errors.New("too many template steps")
+	}
+	seen := map[string]bool{}
+	for _, step := range steps {
+		if !WorkflowSteps[step] || seen[step] {
+			return errors.New("invalid or duplicate template step")
+		}
+		seen[step] = true
+	}
+	return nil
+}
+func validateComponents(n *Node, ids map[string]bool) error {
+	if n == nil {
+		return nil
+	}
+	if n.Type == "component" && (n.Attrs == nil || !ids[n.Attrs.ComponentID]) {
+		return errors.New("document references a missing template component")
+	}
+	for _, child := range n.Content {
+		if err := validateComponents(&child, ids); err != nil {
+			return err
+		}
+	}
+	return nil
 }

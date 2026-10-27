@@ -68,13 +68,17 @@ func TestCorruptAndFutureDataAreNotOverwritten(t *testing.T) {
 }
 func TestSchemaValidation(t *testing.T) {
 	cases := map[string]func(*Workspace){
-		"traversal":         func(w *Workspace) { w.Books[0].ID = "../outside" },
-		"missing template":  func(w *Workspace) { w.Books[0].TemplateID = "absent" },
-		"duplicate":         func(w *Workspace) { w.Skills[0].ID = w.Books[0].ID },
-		"invalid heading":   func(w *Workspace) { w.Books[0].Document.Content[0].Attrs.Level = 9 },
-		"injected node":     func(w *Workspace) { w.Books[0].Document.Content[0].Type = "html" },
+		"traversal":        func(w *Workspace) { w.Books[0].ID = "../outside" },
+		"missing template": func(w *Workspace) { w.Books[0].TemplateID = "absent" },
+		"duplicate":        func(w *Workspace) { w.Skills[0].ID = w.Books[0].ID },
+		"invalid heading": func(w *Workspace) {
+			w.Books[0].Entries[0].Sections[0].Document.Content[0] = Node{Type: "heading", Attrs: &Attributes{Level: 9}}
+		},
+		"injected node":     func(w *Workspace) { w.Books[0].Entries[0].Sections[0].Document.Content[0].Type = "html" },
 		"ambiguous content": func(w *Workspace) { w.Books[0].Body = "unrelated source" },
-		"inline block":      func(w *Workspace) { w.Books[0].Document.Content = []Node{{Type: "text", Text: "bad"}} },
+		"inline block": func(w *Workspace) {
+			w.Books[0].Entries[0].Sections[0].Document.Content = []Node{{Type: "text", Text: "bad"}}
+		},
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -92,19 +96,20 @@ func TestSchemaValidation(t *testing.T) {
 }
 func TestStructuredExportEscapesTextAndPreservesRawSource(t *testing.T) {
 	w := Default()
-	w.Books[0].Document = &Node{Type: "doc", Content: []Node{{Type: "paragraph", Content: []Node{{Type: "text", Text: `سلام 50% \stoptext {x} #_&$`, Marks: []Mark{{Type: "strong"}}}}}}}
+	w.Books[0].Entries[0].Sections[0].Document = &Node{Type: "doc", Content: []Node{{Type: "paragraph", Content: []Node{{Type: "text", Text: `سلام 50% \stoptext {x} #_&$`, Marks: []Mark{{Type: "strong"}}}}}}}
 	if err := w.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	source := Source(w.Books[0], w.Templates[0])
+	source := Content(w.Books[0])
 	if strings.Contains(source, `50% \stoptext`) || !strings.Contains(source, `\letterbackslash{}stoptext`) || !strings.Contains(source, "سلام") {
 		t.Fatal(source)
 	}
-	if strings.Count(source, `\starttext`) != 1 || strings.Count(source, `\stoptext`) != 1 {
+	main := Source(w.Books[0], w.Templates[0])
+	if strings.Count(main, `\starttext`) != 1 || strings.Count(main, `\stoptext`) != 1 {
 		t.Fatal("broken wrapper")
 	}
-	raw := Book{Mode: "source", Body: `\startMPcode draw origin; \stopMPcode`}
-	if Content(raw) != raw.Body {
+	raw := Book{EntryID: "en", Entries: []Entry{{ID: "en", Sections: []Section{{Kind: "text", Format: "context", Source: `\startMPcode draw origin; \stopMPcode`}}}}}
+	if strings.TrimSpace(Content(raw)) != raw.Entries[0].Sections[0].Source {
 		t.Fatal("raw source was altered")
 	}
 }
@@ -113,11 +118,11 @@ func TestFiguresAndReferences(t *testing.T) {
 	w := Default()
 	b := &w.Books[0]
 	b.References = []Reference{{ID: "source-1", Title: `A {book}`, Author: "Someone", Year: "2026", URL: "https://example.com/50%"}}
-	b.Document = &Node{Type: "doc", Content: []Node{{Type: "paragraph", Content: []Node{{Type: "text", Text: "A claim"}, {Type: "citation", Attrs: &Attributes{ReferenceID: "source-1"}}}}, {Type: "figure", Attrs: &Attributes{AssetID: "11111111111111111111111111111111.png", Caption: "50% {growth}", Width: 80}}}}
+	b.Entries[0].Sections[0].Document = &Node{Type: "doc", Content: []Node{{Type: "paragraph", Content: []Node{{Type: "text", Text: "A claim"}, {Type: "citation", Attrs: &Attributes{ReferenceID: "source-1"}}}}, {Type: "figure", Attrs: &Attributes{AssetID: "11111111111111111111111111111111.png", Caption: "50% {growth}", Width: 80}}}}
 	if err := w.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	source := Source(*b, w.Templates[0])
+	source := Content(*b)
 	if !strings.Contains(source, `\footnote{Someone (2026). A \letterleftbrace{}book\letterrightbrace{}`) || !strings.Contains(source, `width=0.80\textwidth`) {
 		t.Fatal(source)
 	}

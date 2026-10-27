@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 )
 
 var ErrConflict = errors.New("workspace changed in another tab; copy your edits before reloading")
@@ -92,6 +93,18 @@ func (s *Store) Save(next Workspace) (Workspace, error) {
 	}
 	if len(data) > MaxBytes {
 		return Workspace{}, errors.New("workspace exceeds 4 MiB")
+	}
+	// Preserve the exact previous-format file before its first v2 save.
+	if original, readErr := os.ReadFile(filepath.Join(s.dir, "workspace.json")); readErr == nil {
+		var old struct {
+			SchemaVersion int `json:"schema_version"`
+		}
+		if json.Unmarshal(original, &old) == nil && old.SchemaVersion == 1 {
+			backup := fmt.Sprintf("workspace-v1-backup-%d.json", time.Now().UnixNano())
+			if err = AtomicWrite(s.dir, backup, original); err != nil {
+				return Workspace{}, fmt.Errorf("cannot back up previous workspace: %w", err)
+			}
+		}
 	}
 	if err = AtomicWrite(s.dir, "workspace.json", data); err != nil {
 		return Workspace{}, err

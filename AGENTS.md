@@ -16,3 +16,5 @@ npm --prefix web run test:e2e
 Use the exact generated source for real-engine checks and render the resulting PDF. Distinguish passing tests with a fake runner, remote MCP engine validation, and actual local Podman verification. Do not mark AI, MCP, remote hosting or font/emoji coverage as working unless the specific capability was implemented and tested.
 
 The default local address is http://127.0.0.1:3321. A repository skill is agent guidance in this checkout, not an automatically installed personal ChatGPT skill.
+
+For external project migrations, read `skills/context-project-migration/SKILL.md` and `docs/project-format.md`. Template stages belong exclusively to Template Studio. Writing uses independent language entries and ordered pages.

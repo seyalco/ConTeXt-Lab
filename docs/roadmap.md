@@ -3,7 +3,7 @@
 ## Implemented foundation
 
 - Go service with an embedded React/TypeScript interface.
-- Structured writing and independent raw-source books; explicit content/design separation.
+- LeafWiki-style ordered pages, independent language entries and explicit content/design separation.
 - Shared application operations and replaceable compiler runner.
 - Validated, versioned local persistence with conflict detection.
 - Isolated build invocation, PDF retention/restoration, explicit engine diagnostics and automated tests.
@@ -11,11 +11,14 @@
 - AdvancedKit-derived Persian/emoji starter and repository-local skills with a reproducible specimen generator.
 - Real LMTX MCP verification of exported source, split-file resources, MetaPost and representative Persian/color-emoji text.
 
+- Template-only configurable stages, multiple output sizes, standard nested-file export and cover-only previews.
+- Schema v1 migration with exact original workspace backups and repository guidance for external kit conversion.
+
 ## Next: a complete local writing loop
 
 - Validate local rootless Podman image provisioning and add regression rendering fixtures. Remote MCP tests do not establish this runtime path.
 - Formal bibliography styles, tables, additional media formats and arbitrary project files; asset lifecycle/deletion and richer font management.
-- Template package manifest with components that can be inserted into the writing view.
+- Richer component property schemas and installable template packages beyond current stable-ID symbol/formula/MetaPost blocks.
 - Template version pinning, migration previews, backups and rollback.
 - Useful file/line build diagnostics and cancellation from the interface.
 

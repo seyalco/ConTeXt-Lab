@@ -5,11 +5,13 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"github.com/seyalco/ConTeXt-Lab/internal/build"
 	"github.com/seyalco/ConTeXt-Lab/internal/media"
@@ -40,14 +42,20 @@ func (s *Service) Save(value workspace.Workspace) (workspace.Workspace, error) {
 		return workspace.Workspace{}, err
 	}
 	for _, t := range value.Templates {
-		for _, id := range t.Assets {
+		for _, id := range append(t.Assets, append(t.Images, t.CoverDefaults.ImageID)...) {
+			if id == "" {
+				continue
+			}
 			if _, err := s.media.Read(id); err != nil {
-				return workspace.Workspace{}, fmt.Errorf("template font %q is unavailable", id)
+				return workspace.Workspace{}, fmt.Errorf("template resource %q is unavailable", id)
 			}
 		}
 	}
 	for _, b := range value.Books {
-		for _, id := range workspace.FigureIDs(b.Document) {
+		for _, id := range append(workspace.BookFigureIDs(b), b.Images...) {
+			if id == "" {
+				continue
+			}
 			if _, err := s.media.Read(id); err != nil {
 				return workspace.Workspace{}, fmt.Errorf("figure image %q is unavailable", id)
 			}
@@ -79,6 +87,15 @@ func (s *Service) Source(id string) (string, error) {
 	return workspace.Source(b, t), nil
 }
 func (s *Service) Build(ctx context.Context, id string, revision uint64) (BuildResult, error) {
+	return s.BuildTarget(ctx, id, revision, "book")
+}
+func (s *Service) BuildTarget(ctx context.Context, id string, revision uint64, target string) (BuildResult, error) {
+	return s.BuildOutput(ctx, id, revision, target, "", "")
+}
+func (s *Service) BuildOutput(ctx context.Context, id string, revision uint64, target, outputID, entryID string) (BuildResult, error) {
+	if target != "book" && target != "cover" && target != "template-cover" {
+		return BuildResult{}, errors.New("unknown build target")
+	}
 	select {
 	case s.gate <- struct{}{}:
 		defer func() { <-s.gate }()
@@ -92,29 +109,63 @@ func (s *Service) Build(ctx context.Context, id string, revision uint64) (BuildR
 	if value.Revision != revision {
 		return BuildResult{}, workspace.ErrConflict
 	}
-	assets, err := s.bookAssets(book, template)
+	if entryID != "" {
+		book.EntryID = entryID
+	}
+	if _, ok := workspace.FindEntry(book, book.EntryID); !ok {
+		return BuildResult{}, errors.New("unknown language entry")
+	}
+	if outputID != "" {
+		book.OutputID = outputID
+	}
+	valid := false
+	for _, o := range template.Outputs {
+		if o.ID == book.OutputID {
+			valid = true
+		}
+	}
+	if !valid {
+		return BuildResult{}, errors.New("unknown output profile")
+	}
+	project, err := s.project(book, template, target)
 	if err != nil {
 		return BuildResult{}, err
 	}
-	result, err := s.runner.Build(ctx, build.Input{Source: workspace.Source(book, template), Assets: assets})
+	result, err := s.runner.Build(ctx, build.Input{Source: project.Main, Files: project.Files})
 	if err != nil {
 		return BuildResult{}, err
 	}
 	output := BuildResult{Success: result.Success, Log: result.Log, Diagnostics: build.Diagnostics(result.Log)}
 	if result.Success {
-		if err = workspace.AtomicWrite(s.store.Dir(), book.ID+".pdf", result.PDF); err != nil {
+		if err = workspace.AtomicWrite(s.store.Dir(), pdfName(book.ID, target, book.OutputID, book.EntryID), result.PDF); err != nil {
 			return BuildResult{}, err
 		}
-		url := fmt.Sprintf("/api/pdf/%s?revision=%d", book.ID, value.Revision)
+		url := fmt.Sprintf("/api/pdf/%s?revision=%d&target=%s&output_id=%s&entry_id=%s", book.ID, value.Revision, target, book.OutputID, book.EntryID)
 		output.PDFURL = &url
 	}
 	return output, nil
 }
-func (s *Service) PDF(id string) (*os.File, error) {
-	if !workspace.ValidID(id) {
+func (s *Service) PDF(id string) (*os.File, error) { return s.PDFTarget(id, "book", "", "") }
+func (s *Service) PDFTarget(id, target, outputID, entryID string) (*os.File, error) {
+	if !workspace.ValidID(id) || (target != "book" && target != "cover" && target != "template-cover") {
 		return nil, os.ErrNotExist
 	}
-	return os.Open(filepath.Join(s.store.Dir(), id+".pdf"))
+	if outputID == "" || entryID == "" {
+		_, b, _, err := s.findBook(id)
+		if err != nil {
+			return nil, err
+		}
+		if outputID == "" {
+			outputID = b.OutputID
+		}
+		if entryID == "" {
+			entryID = b.EntryID
+		}
+	}
+	if !workspace.ValidID(outputID) || !workspace.ValidID(entryID) {
+		return nil, os.ErrNotExist
+	}
+	return os.Open(filepath.Join(s.store.Dir(), pdfName(id, target, outputID, entryID)))
 }
 
 func (s *Service) Assets() ([]media.Asset, error) { return s.media.List() }
@@ -123,7 +174,7 @@ func (s *Service) UploadAsset(name string, data []byte) (media.Asset, error) {
 }
 func (s *Service) Asset(id string) ([]byte, error) { return s.media.Read(id) }
 
-// Export returns a self-contained source project from the saved book/template snapshot.
+// Export and Build consume exactly the same standardized project snapshot.
 func (s *Service) Export(id string, revision uint64) ([]byte, error) {
 	value, b, t, err := s.findBook(id)
 	if err != nil {
@@ -132,28 +183,26 @@ func (s *Service) Export(id string, revision uint64) ([]byte, error) {
 	if value.Revision != revision {
 		return nil, workspace.ErrConflict
 	}
-	assets, err := s.bookAssets(b, t)
+	project, err := s.project(b, t, "book")
 	if err != nil {
 		return nil, err
 	}
 	var buf bytes.Buffer
 	archive := zip.NewWriter(&buf)
-	files := map[string][]byte{"main.tex": []byte("\\environment[setup]\n\\starttext\n\\input content.tex\n\\stoptext\n"), "setup.tex": []byte(t.Setup), "content.tex": []byte(workspace.Content(b)), "README.txt": []byte("Compile from this directory with: context main.tex\nThis export is a snapshot of your saved content, template setup, and images.\n")}
-	for name, data := range assets {
-		files[name] = data
-	}
+	files := project.Files
+	files["main.tex"] = []byte(project.Main)
+	files["README.txt"] = []byte("ConTeXt Lab standard project v1\nCompile from the project root: context main.tex\nSetups: design and typography. Sections: author content and cover. Sources: images, fonts and references.\n")
 	names := make([]string, 0, len(files))
 	for name := range files {
 		names = append(names, name)
 	}
 	sort.Strings(names)
 	for _, name := range names {
-		data := files[name]
 		f, err := archive.Create(name)
 		if err != nil {
 			return nil, err
 		}
-		if _, err = f.Write(data); err != nil {
+		if _, err = f.Write(files[name]); err != nil {
 			return nil, err
 		}
 	}
@@ -162,22 +211,78 @@ func (s *Service) Export(id string, revision uint64) ([]byte, error) {
 	}
 	return buf.Bytes(), nil
 }
-
-func (s *Service) bookAssets(b workspace.Book, t workspace.Template) (map[string][]byte, error) {
-	// Raw TeX can resolve images dynamically; include the shared library for source books.
-	if b.Mode == "source" {
-		return s.media.Snapshot()
-	}
-	assets := map[string][]byte{}
-	for _, id := range append(workspace.FigureIDs(b.Document), t.Assets...) {
-		if _, ok := assets[id]; ok {
-			continue
+func pdfName(id, target, outputID, entryID string) string {
+	// Length-independent tuple encoding prevents IDs containing '-' from colliding.
+	sum := sha256.Sum256([]byte(strings.Join([]string{id, entryID, outputID, target}, "\x00")))
+	return fmt.Sprintf("output-%x.pdf", sum)
+}
+func (s *Service) project(b workspace.Book, t workspace.Template, target string) (workspace.Project, error) {
+	project := workspace.StandardProject(b, t, target)
+	images := map[string]bool{}
+	if target == "book" {
+		for _, id := range append(workspace.BookFigureIDs(b), b.Images...) {
+			images[id] = true
 		}
+	}
+	for _, entry := range b.Entries {
+		cover := entry.Cover
+		if target == "template-cover" {
+			cover = t.CoverDefaults
+		}
+		if (cover.Enabled || target != "book") && cover.ImageID != "" {
+			images[cover.ImageID] = true
+		}
+	}
+	for _, id := range t.Images {
+		images[id] = true
+	}
+	for id := range images {
 		data, err := s.media.Read(id)
 		if err != nil {
-			return nil, fmt.Errorf("figure image %q is unavailable", id)
+			return project, fmt.Errorf("image %q is unavailable", id)
 		}
-		assets[id] = data
+		project.Files["Sources/Images/"+id] = data
 	}
-	return assets, nil
+	for _, id := range t.Assets {
+		data, err := s.media.Read(id)
+		if err != nil {
+			return project, fmt.Errorf("font %q is unavailable", id)
+		}
+		project.Files["Sources/Fonts/"+id] = data
+	}
+	return project, nil
+}
+
+type ProjectFile struct {
+	Path string  `json:"path"`
+	Kind string  `json:"kind"`
+	Text *string `json:"text,omitempty"`
+	Size int     `json:"size"`
+}
+
+func (s *Service) ProjectFiles(id, target string) ([]ProjectFile, error) {
+	if target != "book" && target != "cover" && target != "template-cover" {
+		return nil, errors.New("unknown project target")
+	}
+	_, b, t, err := s.findBook(id)
+	if err != nil {
+		return nil, err
+	}
+	project, err := s.project(b, t, target)
+	if err != nil {
+		return nil, err
+	}
+	project.Files["main.tex"] = []byte(project.Main)
+	result := []ProjectFile{}
+	for path, data := range project.Files {
+		file := ProjectFile{Path: path, Size: len(data), Kind: "resource"}
+		if strings.HasSuffix(path, ".tex") || strings.HasSuffix(path, ".json") {
+			text := string(data)
+			file.Text = &text
+			file.Kind = "source"
+		}
+		result = append(result, file)
+	}
+	sort.Slice(result, func(i, j int) bool { return result[i].Path < result[j].Path })
+	return result, nil
 }

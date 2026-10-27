@@ -6,25 +6,103 @@ export interface DocumentNode {
     caption?: string;
     width?: number;
     reference_id?: string;
+    component_id?: string;
+    label?: string;
   };
   content?: DocumentNode[];
   text?: string;
   marks?: { type: string }[];
 }
+export interface Section {
+  id: string;
+  title: string;
+  kind: "chapter" | "section" | "text";
+  format: "structured" | "context";
+  document?: DocumentNode;
+  source?: string;
+}
+export interface Cover {
+  enabled: boolean;
+  title: string;
+  subtitle: string;
+  author: string;
+  date: string;
+  image_id?: string;
+}
+export interface Author {
+  name: string;
+  organization: string;
+  email: string;
+}
+export type Step =
+  | "author"
+  | "cover"
+  | "references"
+  | "media"
+  | "fonts"
+  | "layout"
+  | "symbols"
+  | "formulas"
+  | "metapost"
+  | "languages";
+export interface Entry {
+  id: string;
+  name: string;
+  language_id: string;
+  sections: Section[];
+  cover: Cover;
+}
+export interface LanguageProfile {
+  id: string;
+  name: string;
+  code: string;
+  direction: "" | "ltr" | "rtl";
+  typography: string;
+}
 export interface Book {
   id: string;
   title: string;
-  body: string;
   template_id: string;
-  mode: "structured" | "source";
-  document?: DocumentNode;
+  entries: Entry[];
+  entry_id: string;
   references?: Reference[];
+  images?: string[];
+  author: Author;
+  output_id: string;
+}
+export interface SetupFiles {
+  layout: string;
+  typography: string;
+  components: string;
+  cover: string;
+  references: string;
+}
+export interface OutputProfile {
+  id: string;
+  name: string;
+  paper_size: "" | "A4" | "A5" | "letter" | "custom";
+  width_mm?: number;
+  height_mm?: number;
+  layout: string;
+}
+export interface Component {
+  id: string;
+  name: string;
+  kind: "symbol" | "formula" | "metapost";
+  source: string;
 }
 export interface Template {
   id: string;
   name: string;
-  setup: string;
+  setups: SetupFiles;
   assets?: string[];
+  images?: string[];
+  outputs: OutputProfile[];
+  components?: Component[];
+  workflow: Step[];
+  languages: LanguageProfile[];
+  author_defaults: Author;
+  cover_defaults: Cover;
 }
 export interface Skill {
   id: string;
@@ -45,11 +123,12 @@ export interface BuildResult {
   pdf_url: string | null;
   diagnostics?: { line: number; file: string; message: string }[];
 }
-export const emptyDocument = (): DocumentNode => ({
-  type: "doc",
-  content: [{ type: "paragraph" }],
-});
-
+export interface ProjectFile {
+  path: string;
+  kind: string;
+  text?: string;
+  size: number;
+}
 export interface Reference {
   id: string;
   title: string;
@@ -65,3 +144,24 @@ export interface Asset {
   width: number;
   height: number;
 }
+export const emptyDocument = (): DocumentNode => ({
+  type: "doc",
+  content: [{ type: "paragraph" }],
+});
+export const emptySetups = (): SetupFiles => ({
+  layout: "\\setupwhitespace[medium]\n",
+  typography: "\\setupbodyfont[11pt]\n",
+  components: "",
+  cover: "",
+  references: "",
+});
+export const defaultOutputs = (): OutputProfile[] => [
+  { id: "reading", name: "Reading copy", paper_size: "A5", layout: "" },
+  { id: "print", name: "Print copy", paper_size: "A4", layout: "" },
+];
+export const defaultWorkflow = (): Step[] => [
+  "languages",
+  "layout",
+  "fonts",
+  "cover",
+];

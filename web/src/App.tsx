@@ -1,134 +1,110 @@
-import { messages as m } from "./messages";
 import { useEffect, useRef, useState } from "react";
-import type { ReactNode } from "react";
 import { json, payload, request } from "./api";
 import {
   SourceEditor,
   WritingEditor,
-  type SourceHandle,
   type WritingHandle,
+  type SourceHandle,
 } from "./editors";
 import { FontsPanel } from "./FontsPanel";
-import { persianPreset } from "./persianPreset";
 import { MediaPanel } from "./MediaPanel";
 import { ReferencesPanel } from "./ReferencesPanel";
+import { ProjectFiles } from "./ProjectFiles";
+import {
+  AuthorPanel,
+  CoverPanel,
+  CoverDraft,
+  OutputsPanel,
+  ComponentsPanel,
+} from "./StagePanels";
+import { LanguagesPanel, TemplateResources } from "./TemplatePanels";
+import { persianPreset } from "./persianPreset";
+import { useWorkspace } from "./useWorkspace";
 import {
   emptyDocument,
-  type Book,
-  type BuildResult,
-  type DocumentNode,
-  type Skill,
-  type Template,
-  type Workspace,
   type Asset,
+  type Book,
+  type Entry,
+  type BuildResult,
+  type ProjectFile,
+  type Section,
+  type SetupFiles,
+  type Step,
+  type Template,
+  type Skill,
 } from "./types";
-
-type Section = "writing" | "templates" | "skills";
+const stages: Record<Step, { title: string; description: string }> = {
+  author: { title: "Author fields", description: "Defaults for book metadata" },
+  cover: {
+    title: "Cover design",
+    description: "Cover defaults and presentation",
+  },
+  references: { title: "Reference commands", description: "Citation behavior" },
+  media: {
+    title: "Template resources",
+    description: "Files used by the design",
+  },
+  fonts: { title: "Fonts", description: "Typography and emoji" },
+  layout: { title: "Page sizes", description: "Output profiles" },
+  languages: {
+    title: "Languages",
+    description: "Available writing entry points",
+  },
+  symbols: { title: "Symbols", description: "Reusable symbols" },
+  formulas: { title: "Formulas", description: "Reusable mathematical blocks" },
+  metapost: { title: "MetaPost figures", description: "Reusable drawings" },
+};
+type Mode = "writing" | "template" | "project" | "skills";
+type WritingTab = "pages" | "references" | "media" | "details";
 const uid = () => crypto.randomUUID();
-const errorText = (error: unknown) =>
-  error instanceof Error ? error.message : String(error);
-function words(node?: DocumentNode): string {
-  return node?.text || (node?.content || []).map(words).join(" ");
-}
-function Item({
-  title,
-  subtitle,
-  active,
-  icon,
-  onClick,
-}: {
-  title: string;
-  subtitle: string;
-  active: boolean;
-  icon: string;
-  onClick: () => void;
-}) {
-  return (
-    <button className={`item${active ? " active" : ""}`} onClick={onClick}>
-      <span className="item-icon" aria-hidden="true">
-        {icon}
-      </span>
-      <span className="item-text">
-        <strong dir="auto">{title || m.untitled}</strong>
-        <small>{subtitle}</small>
-      </span>
-    </button>
-  );
-}
-function Heading({
-  eyebrow,
-  title,
-  description,
-  action,
-}: {
-  eyebrow: string;
-  title: string;
-  description: string;
-  action?: ReactNode;
-}) {
-  return (
-    <div className="page-head">
-      <div>
-        <div className="eyebrow">{eyebrow}</div>
-        <h1>
-          {title}
-          <span className="period">.</span>
-        </h1>
-        <p>{description}</p>
-      </div>
-      {action}
-    </div>
-  );
-}
+const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const emptyCover = () => ({
+  enabled: false,
+  title: "",
+  subtitle: "",
+  author: "",
+  date: "",
+});
 export function App() {
-  const [workspace, setWorkspace] = useState<Workspace>();
-  const live = useRef<Workspace | undefined>(undefined);
-  const [section, setSection] = useState<Section>("writing");
-  const [bookID, setBookID] = useState("");
-  const [templateID, setTemplateID] = useState("");
-  const [skillID, setSkillID] = useState("");
-  const [tab, setTab] = useState<"write" | "source" | "references" | "media">(
-    "write",
-  );
-  const writer = useRef<WritingHandle>(null);
-  const rawEditor = useRef<SourceHandle>(null);
-  const [assets, setAssets] = useState<Asset[]>([]);
-  const [exporting, setExporting] = useState(false);
-  useEffect(() => {
-    json<Asset[]>("/api/assets")
-      .then(setAssets)
-      .catch((error) => setToast(errorText(error)));
-  }, []);
-  const [source, setSource] = useState("");
-  const [sourceLoading, setSourceLoading] = useState(false);
   const [toast, setToast] = useState("");
-  const [loadError, setLoadError] = useState("");
-  const [saving, setSaving] = useState(false);
-  const savingRef = useRef(false);
-  const changes = useRef(0);
-  const saved = useRef(0);
-  const [dirty, setDirty] = useState(false);
-  const [building, setBuilding] = useState(false);
+  const ws = useWorkspace(setToast);
+  const [mode, setMode] = useState<Mode>("writing");
+  const [tab, setTab] = useState<WritingTab>("pages");
+  const [bookID, setBookID] = useState(""),
+    [sectionID, setSectionID] = useState(""),
+    [stage, setStage] = useState<Step>("layout");
+  const [assets, setAssets] = useState<Asset[]>([]);
+  const [building, setBuilding] = useState(false),
+    [exporting, setExporting] = useState(false);
   const [results, setResults] = useState<
     Record<string, BuildResult & { message: string }>
   >({});
+  const [files, setFiles] = useState<ProjectFile[]>([]),
+    [filesBusy, setFilesBusy] = useState(false);
+  const [setupTab, setSetupTab] = useState<keyof SetupFiles>("components");
+  const writer = useRef<WritingHandle>(null),
+    raw = useRef<SourceHandle>(null);
+  const book =
+    ws.value?.books.find((b) => b.id === bookID) || ws.value?.books[0];
+  const entry =
+    book?.entries.find((e) => e.id === book.entry_id) || book?.entries[0];
+  const section =
+    entry?.sections.find((s) => s.id === sectionID) || entry?.sections[0];
+  const template = ws.value?.templates.find((t) => t.id === book?.template_id);
+  const target =
+    mode === "template" && stage === "cover"
+      ? "template-cover"
+      : mode === "writing" && tab === "details"
+        ? "cover"
+        : "book";
+  const key = book
+    ? `${book.id}:${book.entry_id}:${book.output_id}:${target}`
+    : "";
+  const result = results[key];
   useEffect(() => {
-    let active = true;
-    json<Workspace>("/api/workspace")
-      .then((data) => {
-        if (!active) return;
-        live.current = data;
-        setWorkspace(data);
-        setBookID(data.books[0].id);
-        setTemplateID(data.templates[0].id);
-        setSkillID(data.skills[0].id);
-      })
-      .catch((error) => {
-        if (active) setLoadError(errorText(error));
-      });
-    return () => {
-      active = false;
-    };
+    void json<Asset[]>("/api/assets")
+      .then(setAssets)
+      .catch((e) => setToast(errorText(e)));
   }, []);
   useEffect(() => {
     if (!toast) return;
@@ -136,750 +112,1172 @@ export function App() {
     return () => clearTimeout(timer);
   }, [toast]);
   useEffect(() => {
-    const handler = (event: BeforeUnloadEvent) => {
-      if (changes.current !== saved.current) {
-        event.preventDefault();
-        event.returnValue = "";
-      }
-    };
-    window.addEventListener("beforeunload", handler);
-    return () => window.removeEventListener("beforeunload", handler);
-  }, []);
-  function change(update: (old: Workspace) => Workspace) {
-    if (!live.current) return;
-    const next = update(live.current);
-    live.current = next;
-    setWorkspace(next);
-    changes.current++;
-    setDirty(true);
-  }
+    if (
+      template &&
+      !template.workflow.includes(stage) &&
+      template.workflow.length
+    )
+      setStage(template.workflow[0]);
+  }, [template?.id, template?.workflow, stage]);
   function editBook(patch: Partial<Book>) {
-    change((w) => ({
-      ...w,
-      books: w.books.map((b) => (b.id === bookID ? { ...b, ...patch } : b)),
-    }));
+    if (book)
+      ws.change((w) => ({
+        ...w,
+        books: w.books.map((b) => (b.id === book.id ? { ...b, ...patch } : b)),
+      }));
+  }
+  function editEntry(patch: Partial<Entry>) {
+    if (book && entry)
+      editBook({
+        entries: book.entries.map((e) =>
+          e.id === entry.id ? { ...e, ...patch } : e,
+        ),
+      });
+  }
+  function editSection(patch: Partial<Section>) {
+    if (entry && section)
+      editEntry({
+        sections: entry.sections.map((s) =>
+          s.id === section.id ? { ...s, ...patch } : s,
+        ),
+      });
   }
   function editTemplate(patch: Partial<Template>) {
-    change((w) => ({
-      ...w,
-      templates: w.templates.map((t) =>
-        t.id === templateID ? { ...t, ...patch } : t,
-      ),
-    }));
-  }
-  function editSkill(patch: Partial<Skill>) {
-    change((w) => ({
-      ...w,
-      skills: w.skills.map((s) => (s.id === skillID ? { ...s, ...patch } : s)),
-    }));
-  }
-  async function save() {
-    if (!live.current) return;
-    if (savingRef.current) throw new Error("A save is already in progress.");
-    if (changes.current === saved.current) return;
-    savingRef.current = true;
-    setSaving(true);
-    const stamp = changes.current;
-    const snapshot = structuredClone(live.current);
-    try {
-      const result = await json<Workspace>(
-        "/api/workspace",
-        payload("PUT", snapshot),
-      );
-      const next = { ...live.current!, revision: result.revision };
-      live.current = next;
-      setWorkspace(next);
-      saved.current = stamp;
-      setDirty(changes.current !== saved.current);
-    } finally {
-      savingRef.current = false;
-      setSaving(false);
-    }
-  }
-  const saveAction = () => {
-    void save().catch((error) => setToast(errorText(error)));
-  };
-  // A stable listener reads the latest save callback, including the current workspace revision.
-  const saveRef = useRef(saveAction);
-  saveRef.current = saveAction;
-  useEffect(() => {
-    const handler = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
-        event.preventDefault();
-        saveRef.current();
-      }
-    };
-    document.addEventListener("keydown", handler);
-    return () => document.removeEventListener("keydown", handler);
-  }, []);
-  async function buildPDF() {
-    const id = bookID;
-    setBuilding(true);
-    try {
-      await save();
-      if (changes.current !== saved.current)
-        throw new Error("Your text changed during saving. Please build again.");
-      const stamp = changes.current;
-      const result = await json<BuildResult>(
-        "/api/build",
-        payload("POST", { book_id: id, revision: live.current!.revision }),
-      );
-      setResults((old) => ({
-        ...old,
-        [id]: {
-          ...result,
-          pdf_url: result.pdf_url || old[id]?.pdf_url || null,
-          message: result.success
-            ? changes.current === stamp
-              ? "Your PDF is ready."
-              : "PDF built from an earlier version. Build again for your latest changes."
-            : "Build failed. The last successful PDF is retained; see the log.",
-        },
+    if (template)
+      ws.change((w) => ({
+        ...w,
+        templates: w.templates.map((t) =>
+          t.id === template.id ? { ...t, ...patch } : t,
+        ),
       }));
-    } catch (error) {
-      setResults((old) => ({
-        ...old,
-        [id]: {
-          success: false,
-          log: "",
-          pdf_url: old[id]?.pdf_url || null,
-          message: errorText(error),
-        },
-      }));
-    } finally {
-      setBuilding(false);
-    }
   }
-  async function uploadImage(file: File) {
-    if (file.size > 5 * 1024 * 1024)
-      throw new Error("Choose a file smaller than 5 MiB.");
-    const data = new FormData();
-    data.append("file", file);
-    const asset = await json<Asset>("/api/assets", {
-      method: "POST",
-      body: data,
-    });
-    setAssets((old) => [...old, asset]);
+  function setSetup(key: keyof SetupFiles, value: string) {
+    if (template)
+      editTemplate({ setups: { ...template.setups, [key]: value } });
   }
-  function insertFigure(asset: Asset, caption: string, width: number) {
-    setTab("write");
-    requestAnimationFrame(() => {
-      if (book?.mode === "structured")
-        writer.current?.insertFigure(asset.id, caption, width);
-      else {
-        const map: Record<string, string> = {
-          "\\": "\\letterbackslash{}",
-          "{": "\\letterleftbrace{}",
-          "}": "\\letterrightbrace{}",
-          "%": "\\letterpercent{}",
-          "#": "\\letterhash{}",
-          _: "\\letterunderscore{}",
-          $: "\\letterdollar{}",
-          "&": "\\letterampersand{}",
-          "^": "\\letterhat{}",
-          "~": "\\lettertilde{}",
-        };
-        const safe = caption.replace(/[\\{}%#_$&^~]/g, (c) => map[c]);
-        rawEditor.current?.insert(
-          `\n\\placefigure[here]{${safe}}{\\externalfigure[${asset.id}][width=${(width / 100).toFixed(2)}\\textwidth]}\n`,
-        );
-      }
-    });
+  function chooseEntry(id: string) {
+    editBook({ entry_id: id });
+    setSectionID("");
+    setTab("pages");
   }
-  function insertCitation(id: string) {
-    setTab("write");
-    requestAnimationFrame(() => writer.current?.insertCitation(id));
-  }
-  async function exportProject() {
-    setExporting(true);
-    try {
-      await save();
-      if (changes.current !== saved.current)
-        throw new Error("Save the latest edits before exporting.");
-      const response = await request(
-        `/api/export/${bookID}?revision=${live.current!.revision}`,
-      );
-      const url = URL.createObjectURL(await response.blob());
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "context-lab-project.zip";
-      document.body.append(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch (error) {
-      setToast(errorText(error));
-    } finally {
-      setExporting(false);
-    }
-  }
-  async function showSource() {
-    const id = bookID;
-    setSourceLoading(true);
-    setTab("source");
-    setSource("");
-    try {
-      await save();
-      if (changes.current !== saved.current)
-        throw new Error("Save the latest changes and refresh the source.");
-      setSource(await (await request(`/api/source/${id}`)).text());
-    } catch (error) {
-      setToast(errorText(error));
-    } finally {
-      setSourceLoading(false);
-    }
-  }
-  useEffect(() => {
-    if (!bookID) return;
-    let active = true;
-    void fetch(`/api/pdf/${bookID}`, { method: "HEAD" })
-      .then((response) => {
-        if (active && response.ok)
-          setResults((old) => ({
-            ...old,
-            [bookID]: old[bookID] || {
-              success: true,
-              log: "",
-              pdf_url: `/api/pdf/${bookID}`,
-              message:
-                "Last successful PDF. Build again to include your latest edits.",
-            },
-          }));
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [bookID]);
-  function newBook(mode: Book["mode"]) {
-    const id = uid();
-    change((w) => ({
+  function newBook() {
+    if (!template) return;
+    const l = template.languages[0],
+      id = uid(),
+      page = uid();
+    ws.change((w) => ({
       ...w,
       books: [
         ...w.books,
         {
           id,
           title: "Untitled book",
-          mode,
-          body: "",
-          template_id: w.templates[0].id,
-          ...(mode === "structured" ? { document: emptyDocument() } : {}),
+          template_id: template.id,
+          entry_id: l.id,
+          entries: [
+            {
+              id: l.id,
+              name: l.name,
+              language_id: l.id,
+              sections: [
+                {
+                  id: page,
+                  title: "Opening page",
+                  kind: "chapter",
+                  format: "structured",
+                  document: emptyDocument(),
+                },
+              ],
+              cover: structuredClone(template.cover_defaults || emptyCover()),
+            },
+          ],
+          author: structuredClone(
+            template.author_defaults || {
+              name: "",
+              organization: "",
+              email: "",
+            },
+          ),
+          output_id: template.outputs[0].id,
+          references: [],
         },
       ],
     }));
     setBookID(id);
-    setTab("write");
+    setSectionID(page);
+    setMode("writing");
+    setTab("pages");
   }
-  function newTemplate() {
+  function addEntry(languageID: string) {
+    if (!book || !template) return;
+    const l = template.languages.find((l) => l.id === languageID);
+    if (!l) return;
+    const page = uid();
+    editBook({
+      entries: [
+        ...book.entries,
+        {
+          id: l.id,
+          name: l.name,
+          language_id: l.id,
+          sections: [
+            {
+              id: page,
+              title: "Opening page",
+              kind: "chapter",
+              format: "structured",
+              document: emptyDocument(),
+            },
+          ],
+          cover: structuredClone(template.cover_defaults || emptyCover()),
+        },
+      ],
+      entry_id: l.id,
+    });
+    setSectionID(page);
+    setTab("pages");
+  }
+  function addPage() {
+    if (!entry) return;
     const id = uid();
-    change((w) => ({
+    editEntry({
+      sections: [
+        ...entry.sections,
+        {
+          id,
+          title: "Untitled page",
+          kind: "chapter",
+          format: "structured",
+          document: emptyDocument(),
+        },
+      ],
+    });
+    setSectionID(id);
+    setTab("pages");
+  }
+  function movePage(index: number, delta: number) {
+    if (!entry) return;
+    const sections = [...entry.sections],
+      next = index + delta;
+    if (next < 0 || next >= sections.length) return;
+    [sections[index], sections[next]] = [sections[next], sections[index]];
+    editEntry({ sections });
+  }
+  function moveStage(index: number, delta: number) {
+    if (!template) return;
+    const workflow = [...template.workflow],
+      next = index + delta;
+    if (next < 0 || next >= workflow.length) return;
+    [workflow[index], workflow[next]] = [workflow[next], workflow[index]];
+    editTemplate({ workflow });
+  }
+  function hideStage(s: Step) {
+    if (template)
+      editTemplate({ workflow: template.workflow.filter((x) => x !== s) });
+  }
+  async function upload(file: File) {
+    if (file.size > 5 * 1024 * 1024)
+      throw new Error("Choose a file smaller than 5 MiB.");
+    const form = new FormData();
+    form.append("file", file);
+    const a = await json<Asset>("/api/assets", { method: "POST", body: form });
+    setAssets((old) => [...old, a]);
+  }
+  function duplicateTemplate() {
+    if (!template || !book) return;
+    const id = uid();
+    ws.change((w) => ({
       ...w,
       templates: [
         ...w.templates,
-        { id, name: "Untitled template", setup: "\\setuppapersize[A5]\n" },
+        { ...structuredClone(template), id, name: "Untitled template" },
       ],
+      books: w.books.map((b) =>
+        b.id === book.id ? { ...b, template_id: id } : b,
+      ),
     }));
-    setTemplateID(id);
   }
-  function newPersianTemplate(main: string, emoji: string) {
+  function bindTemplate(id: string) {
+    if (!book || !ws.value) return;
+    const t = ws.value.templates.find((t) => t.id === id);
+    if (!t) return;
+    const langs = new Set(t.languages.map((l) => l.id));
+    const commands = new Set((t.components || []).map((c) => c.id));
+    const valid = (n: Section["document"]): boolean =>
+      !n ||
+      ((n.type !== "component" || commands.has(n.attrs?.component_id || "")) &&
+        (n.content || []).every(valid));
+    if (
+      book.entries.some(
+        (e) =>
+          !langs.has(e.language_id) ||
+          e.sections.some((s) => !valid(s.document)),
+      )
+    ) {
+      setToast(
+        "Migrate language bindings and reusable blocks before switching to this template.",
+      );
+      return;
+    }
+    editBook({ template_id: id, output_id: t.outputs[0].id });
+  }
+  function newPersian(main: string, emoji: string) {
+    if (!template || !book) return;
     const id = uid();
-    change((w) => ({
+    const fa = {
+      id: template.languages.find((l) => l.code === "fa")?.id || "fa",
+      name: "فارسی",
+      code: "fa",
+      direction: "rtl" as const,
+      typography: persianPreset(main, emoji),
+    };
+    const languages = [...template.languages.filter((l) => l.id !== fa.id), fa];
+    ws.change((w) => ({
       ...w,
       templates: [
         ...w.templates,
         {
+          ...structuredClone(template),
           id,
-          name: "Persian book",
-          setup: persianPreset(main, emoji),
-          assets: [...new Set([main, ...(emoji ? [emoji] : [])])],
+          name: "Persian + multilingual book",
+          assets: [
+            ...new Set([
+              ...(template.assets || []),
+              main,
+              ...(emoji ? [emoji] : []),
+            ]),
+          ],
+          languages,
         },
       ],
+      books: w.books.map((b) =>
+        b.id === book.id ? { ...b, template_id: id } : b,
+      ),
     }));
-    setTemplateID(id);
   }
-  function newSkill() {
-    const id = uid();
-    change((w) => ({
+  function insertFigure(a: Asset, caption: string, width: number) {
+    setTab("pages");
+    requestAnimationFrame(() => {
+      if (section?.format === "structured")
+        writer.current?.insertFigure(a.id, caption, width);
+      else {
+        const safe = caption.replace(
+          /[\\{}%#_$&^~]/g,
+          (c) =>
+            ({
+              "\\": "\\letterbackslash{}",
+              "{": "\\letterleftbrace{}",
+              "}": "\\letterrightbrace{}",
+              "%": "\\letterpercent{}",
+              "#": "\\letterhash{}",
+              _: "\\letterunderscore{}",
+              $: "\\letterdollar{}",
+              "&": "\\letterampersand{}",
+              "^": "\\letterhat{}",
+              "~": "\\lettertilde{}",
+            })[c]!,
+        );
+        editBook({ images: [...new Set([...(book?.images || []), a.id])] });
+        raw.current?.insert(
+          `\n\\placefigure[here]{${safe}}{\\externalfigure[Sources/Images/${a.id}][width=${width / 100}\\textwidth]}\n`,
+        );
+      }
+    });
+  }
+  function insertCitation(id: string) {
+    if (section?.format !== "structured") {
+      setToast("Select a structured page for citation insertion.");
+      return;
+    }
+    setTab("pages");
+    requestAnimationFrame(() => writer.current?.insertCitation(id));
+  }
+  async function buildPDF() {
+    if (!book) return;
+    const savedKey = key,
+      id = book.id,
+      output = book.output_id,
+      language = book.entry_id,
+      buildTarget = target;
+    setBuilding(true);
+    try {
+      const snapshot = await ws.save(),
+        stamp = ws.count.current;
+      const r = await json<BuildResult>(
+        "/api/build",
+        payload("POST", {
+          book_id: id,
+          revision: snapshot.revision,
+          output_id: output,
+          entry_id: language,
+          target: buildTarget,
+        }),
+      );
+      setResults((old) => ({
+        ...old,
+        [savedKey]: {
+          ...r,
+          pdf_url: r.pdf_url || old[savedKey]?.pdf_url || null,
+          message: r.success
+            ? stamp === ws.count.current
+              ? "PDF is ready."
+              : "This PDF reflects an earlier revision. Build again for current edits."
+            : "Build failed. The previous PDF is retained.",
+        },
+      }));
+    } catch (e) {
+      setResults((old) => ({
+        ...old,
+        [savedKey]: {
+          success: false,
+          log: "",
+          pdf_url: old[savedKey]?.pdf_url || null,
+          message: errorText(e),
+        },
+      }));
+    } finally {
+      setBuilding(false);
+    }
+  }
+  async function exportProject() {
+    if (!book) return;
+    setExporting(true);
+    try {
+      const snapshot = await ws.save(),
+        r = await request(
+          `/api/export/${book.id}?revision=${snapshot.revision}`,
+        ),
+        url = URL.createObjectURL(await r.blob());
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "context-lab-project.zip";
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) {
+      setToast(errorText(e));
+    } finally {
+      setExporting(false);
+    }
+  }
+  async function refreshFiles() {
+    if (!book) return;
+    setFilesBusy(true);
+    try {
+      await ws.save();
+      setFiles(await json<ProjectFile[]>(`/api/project/${book.id}`));
+    } catch (e) {
+      setToast(errorText(e));
+    } finally {
+      setFilesBusy(false);
+    }
+  }
+  useEffect(() => {
+    if (mode === "project") void refreshFiles();
+  }, [mode, book?.id, book?.entry_id, book?.output_id]);
+  useEffect(() => {
+    if (!book) return;
+    let active = true;
+    for (const t of ["book", "cover", "template-cover"]) {
+      const k = `${book.id}:${book.entry_id}:${book.output_id}:${t}`,
+        url = `/api/pdf/${book.id}?target=${t}&output_id=${book.output_id}&entry_id=${book.entry_id}`;
+      void fetch(url, { method: "HEAD" })
+        .then((r) => {
+          if (active && r.ok)
+            setResults((old) => ({
+              ...old,
+              [k]: old[k] || {
+                success: true,
+                log: "",
+                pdf_url: url,
+                message:
+                  "Last successful output. Build again for current edits.",
+              },
+            }));
+        })
+        .catch(() => {});
+    }
+    return () => {
+      active = false;
+    };
+  }, [book?.id, book?.entry_id, book?.output_id]);
+  function editSkill(id: string, patch: Partial<Skill>) {
+    ws.change((w) => ({
       ...w,
-      skills: [
-        ...w.skills,
-        { id, name: "Untitled skill", scope: "General", instructions: "" },
-      ],
+      skills: w.skills.map((s) => (s.id === id ? { ...s, ...patch } : s)),
     }));
-    setSkillID(id);
   }
-  const book = workspace?.books.find((b) => b.id === bookID);
-  const template = workspace?.templates.find((t) => t.id === templateID);
-  const skill = workspace?.skills.find((s) => s.id === skillID);
-  const result = results[bookID];
-  const wordCount = (
-    book?.mode === "structured" ? words(book.document) : book?.body || ""
-  )
-    .trim()
-    .split(/\s+/u)
-    .filter(Boolean).length;
+  function preview(templateCover = false) {
+    const cover = templateCover ? template?.cover_defaults : entry?.cover,
+      author = templateCover ? template?.author_defaults : book?.author;
+    return (
+      <aside className="panel preview-panel">
+        <div className="panel-head preview-head">
+          <h2>{target === "book" ? "PDF preview" : "Cover preview"}</h2>
+        </div>
+        {result?.pdf_url ? (
+          <iframe title="PDF preview" src={result.pdf_url} />
+        ) : target !== "book" && cover && author && book ? (
+          <CoverDraft cover={cover} author={author} title={book.title} />
+        ) : (
+          <div className="preview-empty">
+            <div className="paper-icon">▤</div>
+            <h3>Your finished pages</h3>
+            <p>Build the selected language and output to see its PDF.</p>
+          </div>
+        )}
+        <p
+          className={`build-message${result && !result.success ? " error" : ""}`}
+          role="status"
+        >
+          {building
+            ? "Building saved output…"
+            : result?.message || "The preview uses a saved project snapshot."}
+        </p>
+        {!!result?.diagnostics?.length && (
+          <ul className="diagnostics">
+            {result.diagnostics.map((d, i) => (
+              <li key={i}>
+                {d.file}:{d.line} {d.message}
+              </li>
+            ))}
+          </ul>
+        )}
+        {result?.log && (
+          <details open={!result.success}>
+            <summary>Build log</summary>
+            <pre>{result.log}</pre>
+          </details>
+        )}
+      </aside>
+    );
+  }
+  const heading =
+    mode === "writing"
+      ? "Writing desk"
+      : mode === "template"
+        ? template?.workflow.includes(stage)
+          ? stages[stage].title
+          : "Template studio"
+        : mode === "project"
+          ? "Project structure"
+          : "Skills";
   return (
     <>
       <header className="topbar">
         <a className="brand" href="/">
-          <span className="brand-mark">C</span>
-          <span>
-            ConTeXt <b>Lab</b>
-          </span>
+          <span className="brand-mark">C</span>ConTeXt Lab
         </a>
-        <span className="top-caption">{m.tagline}</span>
+        <div className="mode-switch">
+          <button
+            className={mode === "writing" ? "active" : ""}
+            onClick={() => setMode("writing")}
+          >
+            Writing
+          </button>
+          <button
+            className={mode === "template" ? "active" : ""}
+            onClick={() => setMode("template")}
+          >
+            Template Studio
+          </button>
+        </div>
         <div className="top-actions">
           <span className="save-status" role="status">
-            {saving
-              ? m.saving
-              : dirty
-                ? m.unsaved
-                : workspace
-                  ? m.saved
-                  : m.loading}
+            {ws.saving
+              ? "Saving…"
+              : ws.dirty
+                ? "Unsaved changes"
+                : ws.value
+                  ? "All changes saved"
+                  : "Loading…"}
           </span>
           <button
             className="button secondary"
-            onClick={saveAction}
-            disabled={!workspace || saving}
+            disabled={!book || ws.saving}
+            onClick={() => void ws.save().catch((e) => setToast(errorText(e)))}
           >
-            {m.save}
+            Save changes
           </button>
           <button
             className="button primary"
+            disabled={!book || ws.saving || building}
             onClick={() => void buildPDF()}
-            disabled={!book || building || saving}
           >
-            {building ? m.building : m.build}
+            {building
+              ? "Building…"
+              : target === "book"
+                ? "Build PDF"
+                : "Preview cover"}
           </button>
         </div>
       </header>
       <div className="shell">
-        <aside className="sidebar">
-          <div className="sidebar-label">{m.workspace}</div>
-          <nav aria-label="Workspace">
-            {(
-              [
-                {
-                  id: "writing",
-                  icon: "▤",
-                  title: m.writing,
-                  subtitle: m.writingSubtitle,
-                },
-                {
-                  id: "templates",
-                  icon: "◇",
-                  title: m.templates,
-                  subtitle: m.templatesSubtitle,
-                },
-                {
-                  id: "skills",
-                  icon: "✳",
-                  title: m.skills,
-                  subtitle: m.skillsSubtitle,
-                },
-              ] as const
-            ).map((item) => (
-              <button
-                key={item.id}
-                className={`nav-item${section === item.id ? " active" : ""}`}
-                onClick={() => setSection(item.id)}
-              >
-                <span>{item.icon}</span>
-                {item.title}
-                <small>{item.subtitle}</small>
-              </button>
+        <aside className="sidebar workflow-sidebar">
+          <label className="sidebar-label">CURRENT BOOK</label>
+          <select
+            aria-label="Current book"
+            className="book-picker"
+            value={book?.id || ""}
+            onChange={(e) => {
+              setBookID(e.target.value);
+              setSectionID("");
+              setTab("pages");
+            }}
+          >
+            {ws.value?.books.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.title || "Untitled"}
+              </option>
             ))}
-          </nav>
-          <div className="sidebar-note">
-            <div className="note-icon">✦</div>
-            <strong>Made for your ideas</strong>
-            <p>
-              Keep your words separate from the design. Bring them together when
-              you build.
-            </p>
-          </div>
-          <div className="sidebar-footer">
-            ConTeXt Lab <span>GO + TYPESCRIPT</span>
+          </select>
+          <button
+            className="button secondary"
+            disabled={!template}
+            onClick={newBook}
+          >
+            + New book
+          </button>
+          {mode === "template" && template ? (
+            <>
+              <div className="sidebar-label workflow-label">
+                TEMPLATE BUILDER
+              </div>
+              <nav aria-label="Template stages">
+                {template.workflow.map((s, i) => (
+                  <div className="workflow-row" key={s}>
+                    <button
+                      className={`nav-item${stage === s ? " active" : ""}`}
+                      onClick={() => setStage(s)}
+                    >
+                      <span>{i + 1}</span>
+                      {stages[s].title}
+                      <small>{stages[s].description}</small>
+                    </button>
+                    <div className="step-tools">
+                      <button
+                        aria-label={`Move ${stages[s].title} up`}
+                        disabled={i === 0}
+                        onClick={() => moveStage(i, -1)}
+                      >
+                        ↑
+                      </button>
+                      <button
+                        aria-label={`Move ${stages[s].title} down`}
+                        disabled={i === template.workflow.length - 1}
+                        onClick={() => moveStage(i, 1)}
+                      >
+                        ↓
+                      </button>
+                      <button
+                        aria-label={`Hide ${stages[s].title} step`}
+                        onClick={() => hideStage(s)}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </nav>
+              <label className="add-step-label">
+                Add a template stage
+                <select
+                  aria-label="Add template stage"
+                  value=""
+                  onChange={(e) => {
+                    const s = e.target.value as Step;
+                    if (s) {
+                      editTemplate({ workflow: [...template.workflow, s] });
+                      setStage(s);
+                    }
+                  }}
+                >
+                  <option value="">Choose a stage…</option>
+                  {(Object.keys(stages) as Step[])
+                    .filter((s) => !template.workflow.includes(s))
+                    .map((s) => (
+                      <option key={s} value={s}>
+                        {stages[s].title}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            </>
+          ) : (
+            book && (
+              <>
+                <div className="sidebar-label workflow-label">
+                  LANGUAGES & PAGES
+                </div>
+                <nav aria-label="Language pages">
+                  {book.entries.map((e) => (
+                    <div className="entry-group" key={e.id}>
+                      <button
+                        className={`entry-name${e.id === entry?.id ? " active" : ""}`}
+                        onClick={() => {
+                          chooseEntry(e.id);
+                          setMode("writing");
+                        }}
+                      >
+                        {e.name}
+                      </button>
+                      {e.id === entry?.id &&
+                        e.sections.map((s, i) => (
+                          <div className="section-row" key={s.id}>
+                            <button
+                              className={`item${section?.id === s.id ? " active" : ""}`}
+                              onClick={() => {
+                                setSectionID(s.id);
+                                setTab("pages");
+                                setMode("writing");
+                              }}
+                            >
+                              <span className="item-icon">{i + 1}</span>
+                              <span className="item-text">
+                                <strong dir="auto">
+                                  {s.title || "Untitled page"}
+                                </strong>
+                              </span>
+                            </button>
+                            <div className="step-tools">
+                              <button
+                                aria-label={`Move page ${i + 1} up`}
+                                disabled={i === 0}
+                                onClick={() => movePage(i, -1)}
+                              >
+                                ↑
+                              </button>
+                              <button
+                                aria-label={`Move page ${i + 1} down`}
+                                disabled={i === e.sections.length - 1}
+                                onClick={() => movePage(i, 1)}
+                              >
+                                ↓
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                    </div>
+                  ))}
+                </nav>
+                <button className="button secondary" onClick={addPage}>
+                  + New page
+                </button>
+                <label className="add-step-label">
+                  Add language entry
+                  <select
+                    aria-label="Add language entry"
+                    value=""
+                    onChange={(e) => {
+                      if (e.target.value) addEntry(e.target.value);
+                    }}
+                  >
+                    <option value="">Choose template language…</option>
+                    {template?.languages
+                      .filter(
+                        (l) =>
+                          !book.entries.some((e) => e.language_id === l.id),
+                      )
+                      .map((l) => (
+                        <option key={l.id} value={l.id}>
+                          {l.name}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              </>
+            )
+          )}
+          <div className="workspace-links">
+            <button
+              className={mode === "project" ? "active" : ""}
+              onClick={() => setMode("project")}
+            >
+              Project structure
+            </button>
+            <button
+              className={mode === "skills" ? "active" : ""}
+              onClick={() => setMode("skills")}
+            >
+              Skills
+            </button>
           </div>
         </aside>
         <main className="main">
           <div className="main-inner">
-            {loadError && (
+            {ws.loadError && (
               <div className="notice" role="alert">
-                Cannot load the workspace: {loadError}
+                {ws.loadError}
               </div>
             )}
-            {workspace && section === "writing" && book && (
-              <section>
-                <Heading
-                  eyebrow="YOUR WRITING SPACE"
-                  title={m.desk}
-                  description={m.deskDescription}
-                  action={
-                    <div className="action-group">
-                      <button
-                        className="button secondary"
-                        disabled={exporting || saving}
-                        onClick={() => void exportProject()}
-                      >
-                        {exporting ? "Exporting…" : "Export project"}
-                      </button>
-                      <button
-                        className="button secondary"
-                        onClick={() => newBook("source")}
-                      >
-                        {m.newSourceBook}
-                      </button>
-                      <button
-                        className="button primary"
-                        onClick={() => newBook("structured")}
-                      >
-                        {m.newBook}
-                      </button>
+            {book && entry && section && template && (
+              <>
+                <div className="page-head">
+                  <div>
+                    <div className="eyebrow">
+                      {mode === "template"
+                        ? "TEMPLATE DESIGN"
+                        : "YOUR WRITING SPACE"}
                     </div>
-                  }
-                />
-                <div className="workspace-grid">
-                  <aside className="panel collection">
-                    <div className="panel-head">
-                      <div>
-                        <span className="eyebrow">COLLECTION</span>
-                        <h2>Books</h2>
-                      </div>
-                      <span className="counter">{workspace.books.length}</span>
-                    </div>
-                    <div className="book-list">
-                      {workspace.books.map((b) => (
-                        <Item
-                          key={b.id}
-                          title={b.title}
-                          subtitle={
-                            b.mode === "structured"
-                              ? "Writing document"
-                              : "ConTeXt source"
-                          }
-                          active={b.id === bookID}
-                          icon="▤"
-                          onClick={() => {
-                            setBookID(b.id);
-                            setTab("write");
-                          }}
-                        />
+                    <h1>
+                      {heading}
+                      <span className="period">.</span>
+                    </h1>
+                    <p>
+                      {mode === "writing"
+                        ? "Create pages, give them titles, and write. Your template supplies the commands and design."
+                        : mode === "template"
+                          ? "Build the template here. Its definitions become available in the text-maker."
+                          : mode === "project"
+                            ? "Shared Setups and Sources; independent Sections for each language."
+                            : "Reusable instructions for future AI workflows."}
+                    </p>
+                  </div>
+                  <div className="action-group">
+                    <select
+                      aria-label="Current output"
+                      className="text-input"
+                      value={book.output_id}
+                      onChange={(e) => editBook({ output_id: e.target.value })}
+                    >
+                      {template.outputs.map((o) => (
+                        <option key={o.id} value={o.id}>
+                          {o.name}
+                        </option>
                       ))}
-                    </div>
-                  </aside>
-                  <div className="editor-column">
+                    </select>
+                    <button
+                      className="button secondary"
+                      disabled={exporting || ws.saving}
+                      onClick={() => void exportProject()}
+                    >
+                      {exporting ? "Exporting…" : "Export project"}
+                    </button>
+                  </div>
+                </div>
+                <section hidden={mode !== "writing"}>
+                  <div
+                    className="tabs writing-tabs"
+                    role="group"
+                    aria-label="Writing views"
+                  >
+                    {(["pages", "references", "media", "details"] as const).map(
+                      (t) => (
+                        <button
+                          className={`tab${tab === t ? " active" : ""}`}
+                          key={t}
+                          onClick={() => setTab(t)}
+                        >
+                          {t === "pages"
+                            ? "Text-maker"
+                            : t === "references"
+                              ? "Books & sources"
+                              : t === "media"
+                                ? "Files & media"
+                                : "Book & cover details"}
+                        </button>
+                      ),
+                    )}
+                  </div>
+                  <div hidden={tab !== "pages"} className="writing-desk-grid">
                     <div className="panel editor-panel">
                       <div className="editor-heading">
                         <div>
-                          <span className="eyebrow">CURRENT BOOK</span>
+                          <span className="eyebrow">
+                            {entry.name} · PAGE CONTENT
+                          </span>
                           <input
-                            aria-label="Book title"
                             className="title-input"
+                            aria-label="Page title"
                             dir="auto"
-                            value={book.title}
-                            onChange={(event) =>
-                              editBook({ title: event.target.value })
+                            value={section.title}
+                            onChange={(e) =>
+                              editSection({ title: e.target.value })
                             }
                           />
                         </div>
-                        <label className="template-select">
-                          Template
-                          <select
-                            aria-label="Book template"
-                            value={book.template_id}
-                            onChange={(event) =>
-                              editBook({ template_id: event.target.value })
-                            }
-                          >
-                            {workspace.templates.map((t) => (
-                              <option key={t.id} value={t.id}>
-                                {t.name || m.untitled}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
+                        <select
+                          aria-label="Page heading"
+                          value={section.kind}
+                          onChange={(e) =>
+                            editSection({
+                              kind: e.target.value as Section["kind"],
+                            })
+                          }
+                        >
+                          <option value="chapter">Chapter</option>
+                          <option value="section">Section</option>
+                          <option value="text">Text only</option>
+                        </select>
                       </div>
-                      <div
-                        className="tabs"
-                        role="group"
-                        aria-label="Writing views"
-                      >
-                        <button
-                          className={`tab${tab === "write" ? " active" : ""}`}
-                          onClick={() => setTab("write")}
-                        >
-                          {book.mode === "source" ? m.editSource : m.write}
-                        </button>
-                        <button
-                          className={`tab${tab === "source" ? " active" : ""}`}
-                          disabled={sourceLoading || saving}
-                          onClick={() => void showSource()}
-                        >
-                          {m.generated}
-                        </button>
-                        <button
-                          className={`tab${tab === "references" ? " active" : ""}`}
-                          onClick={() => setTab("references")}
-                        >
-                          Books & sources
-                        </button>
-                        <button
-                          className={`tab${tab === "media" ? " active" : ""}`}
-                          onClick={() => setTab("media")}
-                        >
-                          Files & media
-                        </button>
-                      </div>
-                      <div hidden={tab !== "write"}>
-                        {book.mode === "structured" ? (
-                          <WritingEditor
-                            key={bookID}
-                            ref={writer}
-                            value={book.document!}
-                            onChange={(document) => editBook({ document })}
-                          />
-                        ) : (
-                          <SourceEditor
-                            key={bookID}
-                            ref={rawEditor}
-                            label="ConTeXt content"
-                            value={book.body}
-                            onChange={(body) => editBook({ body })}
-                          />
+                      {!!template.components?.length &&
+                        section.format === "structured" && (
+                          <label className="insert-component">
+                            Insert template command
+                            <select
+                              aria-label="Insert template command"
+                              value=""
+                              onChange={(e) => {
+                                const c = template.components?.find(
+                                  (c) => c.id === e.target.value,
+                                );
+                                if (c)
+                                  writer.current?.insertComponent(c.id, c.name);
+                              }}
+                            >
+                              <option value="">Choose…</option>
+                              {template.components.map((c) => (
+                                <option key={c.id} value={c.id}>
+                                  {c.name}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
                         )}
-                      </div>
-                      {tab === "source" && (
+                      {section.format === "structured" ? (
+                        <WritingEditor
+                          key={`${book.id}:${entry.id}:${section.id}`}
+                          ref={writer}
+                          value={section.document!}
+                          onChange={(document) => editSection({ document })}
+                        />
+                      ) : (
                         <>
-                          <div className="editor-toolbar">
-                            <span>
-                              READ-ONLY BUILD SOURCE · SELECT TAB TO REFRESH
-                            </span>
-                          </div>
+                          <p className="notice">
+                            Migrated ConTeXt content inside a standard page.
+                          </p>
                           <SourceEditor
-                            key={`generated-${bookID}`}
-                            label="Generated ConTeXt"
-                            value={sourceLoading ? "Loading source…" : source}
-                            readOnly
+                            key={`${book.id}:${entry.id}:${section.id}`}
+                            ref={raw}
+                            label="Section ConTeXt content"
+                            value={section.source || ""}
+                            onChange={(source) => editSection({ source })}
                           />
                         </>
                       )}
-                      {tab === "references" && (
-                        <ReferencesPanel
-                          references={book.references || []}
-                          onChange={(references) => editBook({ references })}
-                          onInsert={insertCitation}
-                          canInsert={book.mode === "structured"}
+                      <div className="editor-footer">
+                        One page, one file in this language's Sections folder.
+                      </div>
+                    </div>
+                    {mode === "writing" && tab === "pages" && preview()}
+                  </div>
+                  {tab === "references" && (
+                    <div className="panel focused-panel">
+                      <ReferencesPanel
+                        references={book.references || []}
+                        onChange={(references) => editBook({ references })}
+                        onInsert={insertCitation}
+                        canInsert={section.format === "structured"}
+                      />
+                    </div>
+                  )}
+                  {tab === "media" && (
+                    <div className="panel focused-panel">
+                      <MediaPanel
+                        assets={assets.filter((a) =>
+                          a.media_type.startsWith("image/"),
+                        )}
+                        onUpload={upload}
+                        onInsert={insertFigure}
+                        onError={setToast}
+                      />
+                    </div>
+                  )}
+                  {tab === "details" && (
+                    <div className="focused-grid">
+                      <div>
+                        <div className="panel stage-form">
+                          <label>
+                            Book title
+                            <input
+                              aria-label="Book title"
+                              value={book.title}
+                              dir="auto"
+                              onChange={(e) =>
+                                editBook({ title: e.target.value })
+                              }
+                            />
+                          </label>
+                          <label>
+                            Template
+                            <select
+                              aria-label="Book template"
+                              value={template.id}
+                              onChange={(e) => bindTemplate(e.target.value)}
+                            >
+                              {ws.value?.templates.map((t) => (
+                                <option key={t.id} value={t.id}>
+                                  {t.name}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        </div>
+                        <AuthorPanel
+                          value={book.author}
+                          onChange={(author) => editBook({ author })}
+                        />
+                        <CoverPanel
+                          cover={entry.cover}
+                          author={book.author}
+                          bookTitle={book.title}
+                          assets={assets}
+                          onChange={(cover) => editEntry({ cover })}
+                        />
+                      </div>
+                      {mode === "writing" && preview()}
+                    </div>
+                  )}
+                </section>
+                {mode === "template" && (
+                  <>
+                    <div className="template-identity panel">
+                      <label>
+                        Template name
+                        <input
+                          aria-label="Template name"
+                          value={template.name}
+                          onChange={(e) =>
+                            editTemplate({ name: e.target.value })
+                          }
+                        />
+                      </label>
+                      <button
+                        className="button secondary"
+                        onClick={duplicateTemplate}
+                      >
+                        Duplicate as new template
+                      </button>
+                    </div>
+                    {template.workflow.includes(stage) &&
+                      stage === "languages" && (
+                        <LanguagesPanel
+                          languages={template.languages}
+                          onChange={(languages) => editTemplate({ languages })}
                         />
                       )}
-                      {tab === "media" && (
-                        <MediaPanel
-                          assets={assets.filter((a) =>
-                            a.media_type.startsWith("image/"),
+                    {template.workflow.includes(stage) &&
+                      stage === "layout" && (
+                        <OutputsPanel
+                          template={template}
+                          selected={book.output_id}
+                          onSelect={(output_id) => editBook({ output_id })}
+                          onChange={(outputs) => editTemplate({ outputs })}
+                        />
+                      )}
+                    {template.workflow.includes(stage) && stage === "fonts" && (
+                      <div className="panel stage-form">
+                        <FontsPanel
+                          fonts={assets.filter((a) =>
+                            a.media_type.startsWith("font/"),
                           )}
-                          onUpload={uploadImage}
-                          onInsert={insertFigure}
+                          attached={template.assets || []}
+                          onUpload={upload}
+                          onAttach={(assets) => editTemplate({ assets })}
+                          onCreate={newPersian}
                           onError={setToast}
                         />
-                      )}
-                      <div className="editor-footer">
-                        <span>
-                          {book.mode === "structured"
-                            ? "Your words are independent of the template design."
-                            : "Raw content only. The template provides setup and the document wrapper."}
-                        </span>
-                        <span>{wordCount} words</span>
+                        <h3>Shared typography</h3>
+                        <p className="helper">
+                          Language-specific typography is configured in the
+                          Languages stage.
+                        </p>
+                        <SourceEditor
+                          label="Shared typography"
+                          value={template.setups.typography}
+                          onChange={(v) => setSetup("typography", v)}
+                        />
                       </div>
+                    )}
+                    {template.workflow.includes(stage) &&
+                      stage === "author" && (
+                        <AuthorPanel
+                          value={template.author_defaults}
+                          onChange={(author_defaults) =>
+                            editTemplate({ author_defaults })
+                          }
+                        />
+                      )}
+                    {template.workflow.includes(stage) && stage === "cover" && (
+                      <div className="focused-grid">
+                        <div>
+                          <CoverPanel
+                            cover={template.cover_defaults}
+                            author={template.author_defaults}
+                            bookTitle="Book title"
+                            assets={assets}
+                            onChange={(cover_defaults) =>
+                              editTemplate({ cover_defaults })
+                            }
+                          />
+                          <div className="panel stage-form">
+                            <h3>Cover design command</h3>
+                            <p className="helper">
+                              Define LabCover with five arguments: title,
+                              subtitle, author, date and image. A blank setup
+                              uses the standard design.
+                            </p>
+                            <SourceEditor
+                              label="Cover design source"
+                              value={template.setups.cover}
+                              onChange={(v) => setSetup("cover", v)}
+                            />
+                          </div>
+                        </div>
+                        {preview(true)}
+                      </div>
+                    )}
+                    {template.workflow.includes(stage) && stage === "media" && (
+                      <TemplateResources
+                        assets={assets}
+                        template={template}
+                        onAttach={(images) => editTemplate({ images })}
+                        onUpload={upload}
+                        onError={setToast}
+                      />
+                    )}
+                    {template.workflow.includes(stage) &&
+                      stage === "references" && (
+                        <div className="panel stage-form">
+                          <h2>Reference commands</h2>
+                          <p className="helper">
+                            Author source records stay in Writing. Standard
+                            citations render as footnotes; additional ConTeXt
+                            reference definitions belong here.
+                          </p>
+                          <SourceEditor
+                            label="Reference setup"
+                            value={template.setups.references}
+                            onChange={(v) => setSetup("references", v)}
+                          />
+                        </div>
+                      )}
+                    {template.workflow.includes(stage) &&
+                      (stage === "symbols" ||
+                        stage === "formulas" ||
+                        stage === "metapost") && (
+                        <ComponentsPanel
+                          kind={
+                            stage === "symbols"
+                              ? "symbol"
+                              : stage === "formulas"
+                                ? "formula"
+                                : "metapost"
+                          }
+                          components={template.components || []}
+                          onChange={(components) =>
+                            editTemplate({ components })
+                          }
+                        />
+                      )}
+                    {!template.workflow.length && (
+                      <div className="notice">
+                        Add a template stage from the menu to start designing.
+                      </div>
+                    )}
+                    <details className="advanced-setups">
+                      <summary>Shared setup files</summary>
+                      <div className="panel stage-form">
+                        <div className="tabs">
+                          {(
+                            [
+                              "layout",
+                              "typography",
+                              "components",
+                              "cover",
+                              "references",
+                            ] as const
+                          ).map((k) => (
+                            <button
+                              key={k}
+                              className={`tab${setupTab === k ? " active" : ""}`}
+                              onClick={() => setSetupTab(k)}
+                            >
+                              {k}
+                            </button>
+                          ))}
+                        </div>
+                        <SourceEditor
+                          key={setupTab}
+                          label={`${setupTab} setup source`}
+                          value={template.setups[setupTab]}
+                          onChange={(v) => setSetup(setupTab, v)}
+                        />
+                      </div>
+                    </details>
+                  </>
+                )}
+                {mode === "project" && (
+                  <ProjectFiles
+                    files={files}
+                    loading={filesBusy}
+                    onRefresh={() => void refreshFiles()}
+                  />
+                )}
+                {mode === "skills" && (
+                  <>
+                    <div className="notice">
+                      AI connections are not available yet. These instructions
+                      are editable but are not sent to a model.
                     </div>
-                    <div
-                      className={`build-message${result && !result.success ? " error" : ""}`}
-                      role="status"
+                    {ws.value?.skills.map((s) => (
+                      <div className="panel stage-form skill-card" key={s.id}>
+                        <label>
+                          Skill name
+                          <input
+                            aria-label="Skill name"
+                            value={s.name}
+                            onChange={(e) =>
+                              editSkill(s.id, { name: e.target.value })
+                            }
+                          />
+                        </label>
+                        <label>
+                          Scope
+                          <input
+                            value={s.scope}
+                            onChange={(e) =>
+                              editSkill(s.id, { scope: e.target.value })
+                            }
+                          />
+                        </label>
+                        <label>
+                          Instructions
+                          <textarea
+                            className="code-area"
+                            aria-label="Skill instructions"
+                            value={s.instructions}
+                            dir="auto"
+                            onChange={(e) =>
+                              editSkill(s.id, { instructions: e.target.value })
+                            }
+                          />
+                        </label>
+                      </div>
+                    ))}
+                    <button
+                      className="button secondary"
+                      onClick={() =>
+                        ws.change((w) => ({
+                          ...w,
+                          skills: [
+                            ...w.skills,
+                            {
+                              id: uid(),
+                              name: "Untitled skill",
+                              scope: "General",
+                              instructions: "",
+                            },
+                          ],
+                        }))
+                      }
                     >
-                      {building
-                        ? "Building the saved document…"
-                        : result?.message ||
-                          "Build your book to see the finished PDF."}
-                    </div>
-                    {!!result?.diagnostics?.length && (
-                      <ul className="diagnostics">
-                        {result.diagnostics.map((d, i) => (
-                          <li key={i}>
-                            <strong>
-                              {d.file}:{d.line}
-                            </strong>{" "}
-                            {d.message}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                    {result?.log && (
-                      <details open={!result.success}>
-                        <summary>Build log</summary>
-                        <pre>{result.log}</pre>
-                      </details>
-                    )}
-                  </div>
-                  <aside className="panel preview-panel">
-                    <div className="panel-head preview-head">
-                      <div>
-                        <span className="eyebrow">THE FINISHED PAGE</span>
-                        <h2>PDF preview</h2>
-                      </div>
-                      <span className="preview-dot" />
-                    </div>
-                    {result?.pdf_url ? (
-                      <iframe title="PDF preview" src={result.pdf_url} />
-                    ) : (
-                      <div className="preview-empty">
-                        <div className="paper-icon">▤</div>
-                        <h3>A little room to imagine</h3>
-                        <p>Build your book to see the finished PDF here.</p>
-                      </div>
-                    )}
-                  </aside>
-                </div>
-              </section>
-            )}
-            {workspace && section === "templates" && template && (
-              <section>
-                <Heading
-                  eyebrow="MAKE IT YOURS"
-                  title={m.templates}
-                  description={m.designDescription}
-                  action={
-                    <button className="button secondary" onClick={newTemplate}>
-                      {m.newTemplate}
+                      + New skill
                     </button>
-                  }
-                />
-                <div className="two-column">
-                  <aside className="panel collection">
-                    <div className="panel-head">
-                      <h2>Templates</h2>
-                    </div>
-                    <div className="book-list">
-                      {workspace.templates.map((t) => (
-                        <Item
-                          key={t.id}
-                          title={t.name}
-                          subtitle="Design & setup"
-                          active={t.id === templateID}
-                          icon="◇"
-                          onClick={() => setTemplateID(t.id)}
-                        />
-                      ))}
-                    </div>
-                  </aside>
-                  <div className="panel detail-panel">
-                    <span className="eyebrow">TEMPLATE SETUP</span>
-                    <input
-                      className="title-input"
-                      aria-label="Template name"
-                      dir="auto"
-                      value={template.name}
-                      onChange={(event) =>
-                        editTemplate({ name: event.target.value })
-                      }
-                    />
-                    <p className="helper">
-                      Set up paper, fonts, and reusable ConTeXt commands.
-                      Changes affect books using this template after their next
-                      build.
-                    </p>
-                    <FontsPanel
-                      key={`fonts-${templateID}`}
-                      fonts={assets.filter((a) =>
-                        a.media_type.startsWith("font/"),
-                      )}
-                      attached={template.assets || []}
-                      onUpload={uploadImage}
-                      onAttach={(assets) => editTemplate({ assets })}
-                      onCreate={newPersianTemplate}
-                      onError={setToast}
-                    />
-                    <SourceEditor
-                      key={templateID}
-                      label="Template setup"
-                      value={template.setup}
-                      onChange={(setup) => editTemplate({ setup })}
-                    />
-                  </div>
-                </div>
-              </section>
-            )}
-            {workspace && section === "skills" && skill && (
-              <section>
-                <Heading
-                  eyebrow="YOUR AI PLAYBOOK"
-                  title={m.skills}
-                  description={m.skillDescription}
-                  action={
-                    <button className="button secondary" onClick={newSkill}>
-                      {m.newSkill}
-                    </button>
-                  }
-                />
-                <div className="notice">
-                  <strong>AI connections are not available yet.</strong> You can
-                  create and edit instructions; they are not sent to a model.
-                </div>
-                <div className="two-column">
-                  <aside className="panel collection">
-                    <div className="panel-head">
-                      <h2>Skill library</h2>
-                    </div>
-                    <div className="book-list">
-                      {workspace.skills.map((s) => (
-                        <Item
-                          key={s.id}
-                          title={s.name}
-                          subtitle={s.scope}
-                          active={s.id === skillID}
-                          icon="✳"
-                          onClick={() => setSkillID(s.id)}
-                        />
-                      ))}
-                    </div>
-                  </aside>
-                  <div className="panel detail-panel">
-                    <span className="eyebrow">SKILL</span>
-                    <input
-                      className="title-input"
-                      aria-label="Skill name"
-                      dir="auto"
-                      value={skill.name}
-                      onChange={(event) =>
-                        editSkill({ name: event.target.value })
-                      }
-                    />
-                    <label className="field-label" htmlFor="skill-scope">
-                      SCOPE
-                    </label>
-                    <input
-                      id="skill-scope"
-                      className="text-input"
-                      value={skill.scope}
-                      dir="auto"
-                      onChange={(event) =>
-                        editSkill({ scope: event.target.value })
-                      }
-                    />
-                    <label className="field-label" htmlFor="skill-instructions">
-                      INSTRUCTIONS
-                    </label>
-                    <textarea
-                      id="skill-instructions"
-                      className="code-area"
-                      dir="auto"
-                      value={skill.instructions}
-                      onChange={(event) =>
-                        editSkill({ instructions: event.target.value })
-                      }
-                    />
-                  </div>
-                </div>
-              </section>
+                  </>
+                )}
+              </>
             )}
           </div>
         </main>

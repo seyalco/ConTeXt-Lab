@@ -22,10 +22,12 @@ import (
 type fakeRunner struct {
 	fail   bool
 	source string
+	files  map[string][]byte
 }
 
 func (f *fakeRunner) Build(_ context.Context, input build.Input) (build.Result, error) {
 	f.source = input.Source
+	f.files = input.Files
 	return build.Result{Success: !f.fail, Log: "test runner", PDF: []byte("%PDF-1.7 test fixture")}, nil
 }
 func fixture(t *testing.T) (http.Handler, *fakeRunner) {
@@ -79,7 +81,7 @@ func TestSourceBuildAndFailedBuildKeepsPDF(t *testing.T) {
 	if result.Code != 200 {
 		t.Fatal(result.Body.String())
 	}
-	if !strings.Contains(runner.source, "Your words belong here") {
+	if !strings.Contains(string(runner.files["Languages/en/Sections/body.tex"]), "Your words belong here") {
 		t.Fatal("runner received wrong snapshot")
 	}
 	pdf := call(h, "GET", "/api/pdf/welcome", nil)

@@ -1,160 +1,166 @@
 import { test, expect } from "@playwright/test";
+const image =
+  "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAgElEQVR4nO3aMQqDQBBA0Wzwit4hTVrFI2ibC6dLLxIewn/1LMxn2h3z9nrc2VMvcFUBWgFaAVoBWgFaAVoB2nT2wWdZ/7HHz/vYT83f/gIFaAVoBWgFaAVoBWgFaAVoBWgFaAVoBWgFaAVoBWij/0JYAVoBWgFaAVoBWgFaAdoX9bIF7fjvkEkAAAAASUVORK5CYII=";
+// Tests share the isolated server; each creates its own book or uses the selected design deliberately.
+async function save(page: import("@playwright/test").Page) {
+  await page.getByRole("button", { name: "Save changes", exact: true }).click();
+  await expect(page.getByRole("status").first()).toHaveText(
+    "All changes saved",
+  );
+}
 
-test("structured writing, template separation, persistence, and honest build failure", async ({
+test("Writing is pages, not a template wizard, and page order survives reopening", async ({
   page,
 }) => {
   const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/");
   await expect(
     page.getByRole("heading", { name: "Writing desk." }),
   ).toBeVisible();
+  await expect(
+    page.getByLabel("Add template stage", { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByLabel("Book template", { exact: true }),
+  ).not.toBeVisible();
   await page.getByRole("button", { name: "+ New book", exact: true }).click();
-  await page
-    .getByRole("textbox", { name: "Book title", exact: true })
-    .fill("My bilingual book");
+  const book = await page
+    .getByLabel("Current book", { exact: true })
+    .inputValue();
+  await page.getByLabel("Page title", { exact: true }).fill("First page");
   await page
     .getByRole("textbox", { name: "Book content", exact: true })
-    .fill("سلام — 50% of {an idea} & more.");
-  await page.getByRole("button", { name: "Save changes", exact: true }).click();
-  await expect(page.getByRole("status").first()).toHaveText(
-    "All changes saved",
-  );
+    .fill("First content — می‌نویسم.");
+  await page.getByRole("button", { name: "+ New page", exact: true }).click();
+  await page.getByLabel("Page title", { exact: true }).fill("Second page");
+  await page
+    .getByRole("textbox", { name: "Book content", exact: true })
+    .fill("Second content.");
+  await page.getByLabel("Move page 2 up", { exact: true }).click();
+  await save(page);
   await page.reload();
-  await page.getByRole("button", { name: /My bilingual book/ }).click();
+  await page.getByLabel("Current book", { exact: true }).selectOption(book);
+  await expect(page.getByLabel("Page title", { exact: true })).toHaveValue(
+    "Second page",
+  );
+  await page
+    .locator(".section-row .item")
+    .filter({ hasText: "First page" })
+    .click();
   await expect(
     page.getByRole("textbox", { name: "Book content", exact: true }),
-  ).toContainText("سلام");
-  await page
-    .getByRole("button", { name: "Generated ConTeXt", exact: true })
-    .click();
-  await expect(page.locator(".cm-content")).toContainText("\\letterpercent{}");
-  await expect(page.locator(".cm-content")).toContainText("\\starttext");
-  await page.getByRole("button", { name: /Template studio/ }).click();
-  const setup = page.getByRole("textbox", {
-    name: "Template setup",
-    exact: true,
-  });
-  await setup.click();
-  await page.keyboard.press("ControlOrMeta+a");
-  await page.keyboard.insertText(
-    "\\setuppapersize[A4]\n\\setupbodyfont[12pt]\n",
-  );
-  await page.getByRole("button", { name: "Save changes", exact: true }).click();
-  await expect(page.getByRole("status").first()).toHaveText(
-    "All changes saved",
-  );
-  await page.getByRole("button", { name: /Writing Books/ }).click();
-  await page
-    .getByRole("button", { name: "Generated ConTeXt", exact: true })
-    .click();
-  await expect(page.locator(".cm-content")).toContainText(
-    "\\setuppapersize[A4]",
-  );
-  await expect(page.locator(".cm-content")).toContainText("سلام");
-  await page.getByRole("button", { name: "Build PDF ↗", exact: true }).click();
-  await expect(page.locator(".build-message")).toContainText(
-    "CONTEXT_LAB_IMAGE",
-  );
+  ).toContainText("می‌نویسم");
   expect(errors).toEqual([]);
 });
 
-test("source books and skills can be edited without converting raw TeX", async ({
+test("Template stages publish commands and support several output sizes", async ({
   page,
 }) => {
   await page.goto("/");
   await page
-    .getByRole("button", { name: "New source book", exact: true })
+    .getByRole("button", { name: "Template Studio", exact: true })
     .click();
   await page
-    .getByRole("textbox", { name: "Book title", exact: true })
-    .fill("MetaFun study");
-  const content = page.getByRole("textbox", {
-    name: "ConTeXt content",
-    exact: true,
-  });
-  await content.click();
-  await page.keyboard.insertText(
-    "\\startMPcode\ndraw fullcircle scaled 2cm;\n\\stopMPcode",
-  );
-  await page.getByRole("button", { name: "Save changes", exact: true }).click();
-  await expect(page.getByRole("status").first()).toHaveText(
-    "All changes saved",
-  );
-  await page.reload();
-  await page.getByRole("button", { name: /MetaFun study/ }).click();
-  await expect(
-    page.getByRole("textbox", { name: "ConTeXt content", exact: true }),
-  ).toContainText("draw fullcircle scaled 2cm;");
-  await page.getByRole("button", { name: /Skills Instructions/ }).click();
-  await page.getByRole("button", { name: "+ New skill", exact: true }).click();
+    .getByLabel("Add template stage", { exact: true })
+    .selectOption("formulas");
+  await page.getByRole("button", { name: "Add formula", exact: true }).click();
+  await page.getByLabel("formula name", { exact: true }).fill("Energy formula");
+  await page.getByRole("button", { name: "Writing", exact: true }).click();
   await page
-    .getByRole("textbox", { name: "Skill name", exact: true })
-    .fill("My template rules");
+    .getByLabel("Insert template command", { exact: true })
+    .selectOption({ label: "Energy formula" });
+  await expect(page.locator(".doc-component")).toHaveText("Energy formula");
   await page
-    .getByRole("textbox", { name: "INSTRUCTIONS", exact: true })
-    .fill("Keep the author’s voice and verify every build.");
-  await page.getByRole("button", { name: "Save changes", exact: true }).click();
-  await expect(page.getByRole("status").first()).toHaveText(
-    "All changes saved",
-  );
+    .getByRole("button", { name: "Template Studio", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: /Page sizes Output profiles/ })
+    .click();
+  await page
+    .getByRole("button", { name: "Add output profile", exact: true })
+    .click();
+  const card = page.locator(".output-card").last();
+  await card
+    .getByLabel("Output profile name", { exact: true })
+    .fill("Pocket edition");
+  await card.locator("select").selectOption("custom");
+  await page
+    .getByLabel("Width for Pocket edition", { exact: true })
+    .fill("120");
+  await page
+    .getByLabel("Height for Pocket edition", { exact: true })
+    .fill("190");
+  await save(page);
+  await page.getByRole("button", { name: "Writing", exact: true }).click();
   await expect(
-    page.getByText("AI connections are not available yet."),
-  ).toBeVisible();
+    page
+      .getByLabel("Current output", { exact: true })
+      .getByRole("option", { name: "Pocket edition", exact: true }),
+  ).toHaveCount(1);
+  await expect(
+    page.getByLabel("Width for Pocket edition", { exact: true }),
+  ).toHaveCount(0);
 });
 
-test("writing layout fits a narrow viewport in both interface directions", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
-  await expect(
-    page.getByRole("heading", { name: "Writing desk." }),
-  ).toBeVisible();
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth,
-    ),
-  ).toBe(true);
-  await page.evaluate(() => (document.documentElement.dir = "rtl"));
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth,
-    ),
-  ).toBe(true);
-  await expect(
-    page.getByRole("textbox", { name: "Book content", exact: true }),
-  ).toBeVisible();
-});
-
-test("images, references, and project export survive the writing workflow", async ({
+test("Language entries have independent pages and exported folders", async ({
   page,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "+ New book", exact: true }).click();
   await page
-    .getByRole("textbox", { name: "Book title", exact: true })
-    .fill("A book with figures");
+    .getByRole("button", { name: "Template Studio", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: /Languages Available writing entry points/ })
+    .click();
+  await page
+    .getByRole("button", { name: "Add template language", exact: true })
+    .click();
+  await page.getByLabel("Language name", { exact: true }).last().fill("فارسی");
+  await page.getByLabel("Language code for فارسی", { exact: true }).fill("fa");
+  await page
+    .getByLabel("Direction for فارسی", { exact: true })
+    .selectOption("rtl");
+  await page.getByRole("button", { name: "Writing", exact: true }).click();
+  await page
+    .getByLabel("Add language entry", { exact: true })
+    .selectOption({ label: "فارسی" });
+  await page.getByLabel("Page title", { exact: true }).fill("صفحهٔ فارسی");
   await page
     .getByRole("textbox", { name: "Book content", exact: true })
-    .fill("An illustrated claim.");
+    .fill("این متن فقط در مدخل فارسی است.");
+  await save(page);
+  await page.locator(".entry-name").filter({ hasText: "English" }).click();
+  await expect(
+    page.getByRole("textbox", { name: "Book content", exact: true }),
+  ).not.toContainText("این متن فقط");
+  await page.locator(".entry-name").filter({ hasText: "فارسی" }).click();
+  await expect(
+    page.getByRole("textbox", { name: "Book content", exact: true }),
+  ).toContainText("این متن فقط");
   await page
-    .getByRole("button", { name: "Books & sources", exact: true })
+    .getByRole("button", { name: "Project structure", exact: true })
     .click();
-  await page.getByRole("button", { name: "Add source", exact: true }).click();
+  await expect(page.locator(".project-tree")).toContainText(
+    "Languages/en/Sections/body.tex",
+  );
+  await expect(page.locator(".project-tree")).toContainText(
+    "Languages/language-2/Sections/",
+  );
+  await expect(page.locator(".project-tree")).toContainText(
+    "Variants/en/reading/main.tex",
+  );
+  const download = page.waitForEvent("download");
   await page
-    .getByRole("textbox", { name: "Source title", exact: true })
-    .fill("Research & evidence");
-  await page
-    .getByRole("textbox", { name: "Source author", exact: true })
-    .fill("A. Writer");
-  await page
-    .getByRole("textbox", { name: "Source year", exact: true })
-    .fill("2026");
-  await page
-    .getByRole("button", { name: "Insert citation in book", exact: true })
+    .getByRole("button", { name: "Export project", exact: true })
     .click();
-  await expect(page.locator(".doc-citation")).toHaveText("[source]");
+  expect((await download).suggestedFilename()).toBe("context-lab-project.zip");
+});
+
+test("Image and source insertion return to the current page without exposing setup", async ({
+  page,
+}) => {
+  await page.goto("/");
   await page
     .getByRole("button", { name: "Files & media", exact: true })
     .click();
@@ -163,53 +169,36 @@ test("images, references, and project export survive the writing workflow", asyn
     .setInputFiles({
       name: "test.png",
       mimeType: "image/png",
-      buffer: Buffer.from(
-        "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAgElEQVR4nO3aMQqDQBBA0Wzwit4hTVrFI2ibC6dLLxIewn/1LMxn2h3z9nrc2VMvcFUBWgFaAVoBWgFaAVoB2nT2wWdZ/7HHz/vYT83f/gIFaAVoBWgFaAVoBWgFaAVoBWgFaAVoBWgFaAVoBWij/0JYAVoBWgFaAVoBWgFaAdoX9bIF7fjvkEkAAAAASUVORK5CYII=",
-        "base64",
-      ),
+      buffer: Buffer.from(image, "base64"),
     });
   await page.getByRole("button", { name: /test.png/ }).click();
-  await page
-    .getByRole("textbox", { name: "Figure caption", exact: true })
-    .fill("A 50% image");
+  await page.getByLabel("Figure caption", { exact: true }).fill("A 50% image");
   await page
     .getByRole("button", { name: "Insert figure in book", exact: true })
     .click();
   await expect(page.locator(".doc-figure img")).toBeVisible();
-  await page.getByRole("button", { name: "Save changes", exact: true }).click();
-  await expect(page.getByRole("status").first()).toHaveText(
-    "All changes saved",
-  );
-  await page.reload();
-  await page.getByRole("button", { name: /A book with figures/ }).click();
-  await expect(page.locator(".doc-figure figcaption")).toHaveText(
-    "A 50% image",
-  );
-  await expect(page.locator(".doc-citation")).toBeVisible();
   await page
-    .getByRole("button", { name: "Generated ConTeXt", exact: true })
+    .getByRole("button", { name: "Books & sources", exact: true })
     .click();
-  await expect(
-    page.getByRole("textbox", { name: "Generated ConTeXt", exact: true }),
-  ).toContainText(
-    "\\footnote{A. Writer (2026). Research \\letterampersand{} evidence}",
-  );
-  await expect(
-    page.getByRole("textbox", { name: "Generated ConTeXt", exact: true }),
-  ).toContainText("\\externalfigure[");
-  const downloaded = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Add source", exact: true }).click();
   await page
-    .getByRole("button", { name: "Export project", exact: true })
+    .getByLabel("Source title", { exact: true })
+    .fill("Research & evidence");
+  await page.getByLabel("Source author", { exact: true }).fill("A. Writer");
+  await page
+    .getByRole("button", { name: "Insert citation in book", exact: true })
     .click();
-  expect((await downloaded).suggestedFilename()).toBe(
-    "context-lab-project.zip",
+  await expect(page.locator(".doc-citation")).toHaveText("[source]");
+  await save(page);
+  await page.getByRole("button", { name: "Build PDF", exact: true }).click();
+  await expect(page.locator(".build-message")).toContainText(
+    "CONTEXT_LAB_IMAGE",
   );
 });
 
-test("template fonts attach to a separate Persian and emoji starter", async ({
+test("Font attachments and a Persian language definition belong to the template", async ({
   page,
 }) => {
-  // A minimal SFNT envelope tests storage/UI only; real glyphs are verified through LMTX separately.
   const font = Buffer.alloc(32);
   font.writeUInt32BE(0x00010000);
   font.writeUInt16BE(1, 4);
@@ -217,7 +206,12 @@ test("template fonts attach to a separate Persian and emoji starter", async ({
   font.writeUInt32BE(28, 20);
   font.writeUInt32BE(4, 24);
   await page.goto("/");
-  await page.getByRole("button", { name: /Template studio/ }).click();
+  await page
+    .getByRole("button", { name: "Template Studio", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: /Fonts Typography and emoji/ })
+    .click();
   await page
     .getByLabel("Upload font", { exact: true })
     .setInputFiles({
@@ -252,22 +246,86 @@ test("template fonts attach to a separate Persian and emoji starter", async ({
   await page
     .getByRole("button", { name: "Create Persian template", exact: true })
     .click();
-  await expect(
-    page.getByRole("textbox", { name: "Template name", exact: true }),
-  ).toHaveValue("Persian book");
-  await expect(page.locator(".font-item input:checked")).toHaveCount(2);
-  await expect(
-    page.getByRole("textbox", { name: "Template setup", exact: true }),
-  ).toContainText("bidi=global,method=one");
-  await expect(
-    page.getByRole("textbox", { name: "Template setup", exact: true }),
-  ).toContainText("fallbacks=labemoji");
-  await page.getByRole("button", { name: "Save changes", exact: true }).click();
-  await expect(page.getByRole("status").first()).toHaveText(
-    "All changes saved",
+  await expect(page.getByLabel("Template name", { exact: true })).toHaveValue(
+    "Persian + multilingual book",
   );
-  await page.reload();
-  await page.getByRole("button", { name: /Template studio/ }).click();
-  await page.getByRole("button", { name: /Persian book/ }).click();
-  await expect(page.locator(".font-item input:checked")).toHaveCount(2);
+  await page
+    .getByRole("button", { name: /Languages Available writing entry points/ })
+    .click();
+  await expect(
+    page.getByLabel("Language code for فارسی", { exact: true }),
+  ).toHaveValue("fa");
+  await save(page);
+  await page.getByRole("button", { name: "Writing", exact: true }).click();
+  await expect(
+    page.locator(".entry-name").filter({ hasText: "فارسی" }),
+  ).toHaveCount(1);
+  await expect(page.getByLabel("Upload font", { exact: true })).toHaveCount(0);
+});
+
+test("Cover template preview is a separate design workspace", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Template Studio", exact: true })
+    .click();
+  await page
+    .getByRole("button", {
+      name: /Cover design Cover defaults and presentation/,
+    })
+    .click();
+  await page.getByLabel("Cover title", { exact: true }).fill("Designed cover");
+  await expect(
+    page.getByRole("textbox", { name: "Book content", exact: true }),
+  ).not.toBeVisible();
+  await expect(page.getByLabel("Cover draft", { exact: true })).toContainText(
+    "Designed cover",
+  );
+  await page.route("**/api/build", async (route) => {
+    expect(route.request().postDataJSON().target).toBe("template-cover");
+    await route.fulfill({
+      json: {
+        success: false,
+        log: "fixture failure",
+        pdf_url: null,
+        diagnostics: [],
+      },
+    });
+  });
+  await page
+    .getByRole("button", { name: "Preview cover", exact: true })
+    .click();
+  await expect(page.locator(".build-message:visible")).toContainText(
+    "Build failed",
+  );
+});
+
+test("Writing and template views fit a narrow viewport and RTL interface", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "Writing desk." }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await page.evaluate(() => (document.documentElement.dir = "rtl"));
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await page
+    .getByRole("button", { name: "Template Studio", exact: true })
+    .click();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
 });

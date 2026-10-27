@@ -2,20 +2,19 @@
 
 A browser-based writing and template workspace built with **Go + TypeScript**. The interface is React, with ProseMirror for structured writing and CodeMirror for source editing. The compiled interface is embedded into the Go executable; Node.js is a build-time dependency, not a runtime requirement.
 
-## Current capabilities
+## Version 0.5: writing pages, designing templates
 
-- Multiple books, independent reusable templates, and editable skill instructions.
-- Working **Books & sources** and **Files & media** tabs: per-book source records, footnote citations, PNG/JPEG upload and figure insertion with captions/width.
-- Template Studio font uploads (TTF/OTF), explicit font attachments, and a separate Persian + emoji starter adapted from ConTeXt-AdvancedKit.
-- Portable ZIP export with separate `main.tex`, `setup.tex`, `content.tex` and required resource files. Structured books include referenced images and attached fonts; source books include the shared asset library because arbitrary TeX may select files dynamically.
-- Restoration of the last successful PDF after reopening a book, and explicit engine file/line diagnostics when present.
-- A writing mode for chapters, sections, paragraphs, bold/italic text, quotations, and undo/redo. The document tree is stored separately from template setup and exported to ConTeXt with text escaping.
-- A separate source-book mode for unrestricted ConTeXt, Lua and MetaPost content. Raw source is preserved; the app does not attempt lossless conversion of arbitrary TeX into visual content.
-- Read-only generated ConTeXt, PDF preview, and bounded build diagnostics.
-- Explicit saves (Ctrl/Cmd+S), atomic file replacement, and revision checks that reject conflicting edits from another tab.
-- Container-based compilation through rootless Podman, with a deadline, cancellation, no network, read-only container root, and CPU/memory/PID limits. A failed build retains the previous successful PDF.
+**Writing** is a page tree, inspired by LeafWiki. Create and title pages, move them into reading order, and write in Text-maker. Every page becomes its own file in the active language's `Sections` folder. Books & sources, Files & media, and book/cover details are separate writing tabs. Writing does not expose font or page-size code.
 
-This is a local, single-user development preview. AI providers, an in-app MCP connection/server, image generation, formal bibliography styles, arbitrary project-file management, custom template components, template versions/migrations, and authenticated LAN/VPS access are **not implemented yet**. The application reports these limits explicitly. The old Rust prototype is superseded; its unversioned data format is not a compatibility contract.
+**Template Studio** has an ordered, configurable stage list. Add, hide and reorder languages, page sizes, typography, author defaults, cover design, symbols, formulas, MetaPost drawings, reference commands and template resources. These stages build the template; they are not steps imposed on authors. Hiding a stage preserves its definitions. Formula, symbol and MetaPost components immediately become available in the text-maker's **Insert template command** menu. Pages store stable component IDs, so changing the definition updates their generated output.
+
+Define several languages in a template, then add independent writing entries to a book. Each entry has its own page tree, cover content and `Languages/<entry>/Sections` directory. Template setup and resources remain shared. Define several named output profiles (A4, A5, Letter or custom millimetres) for the same content. Select an entry/profile to build; exports contain every variant.
+
+Exports follow a documented standard: `Setups`, `Sources`, per-language `Sections`, and `Variants`. See [the project format](docs/project-format.md). This follows StarterKit/AdvancedKit's separation of concerns without claiming to open every existing ConTeXt project unchanged. Legacy v0.3 workspaces migrate on load; their exact original JSON is backed up before the first save. Arbitrary external projects need an explicit reviewed migration, guided by [the repository migration skill](skills/context-project-migration/SKILL.md).
+
+Other implemented features include uploaded PNG/JPEG figures, TTF/OTF font attachments, an AdvancedKit-derived Persian/emoji preset, per-book footnote references, separate cover previews, generated-file inspection, ZIP exports, atomic revision-checked saves, and isolated Podman builds. Previous successful PDFs are retained separately for each book/entry/output/preview target.
+
+This is a local, single-user preview. AI providers, an in-app MCP client/server, image generation, full publication bibliography styles, automatic external-project imports, template version upgrades, and authenticated LAN/VPS hosting remain unimplemented. Skills are editable instructions; they do not imply a connected AI runtime.
 
 ## Build and run
 
@@ -65,7 +64,7 @@ Install rootless Podman and provision a trusted local ConTeXt image. It must sup
 CONTEXT_LAB_IMAGE=your-local-context-image ./bin/context-lab
 ```
 
-Choose a book and template, then select **Build PDF**. Template setup is placed before `\starttext`; book content is inside the document wrapper. The generated-source view shows the exact source from the last saved snapshot.
+Choose a book and template, then select **Build PDF**. The selected entry/profile is compiled from the last saved snapshot. Project structure shows generated files; templates and author content remain separate.
 
 **Container confinement is not a complete hostile-document security boundary.** Disk usage is not quota-limited, and TeX/Lua can execute code inside the compiler container. Use trusted local documents and images. The server binds exclusively to loopback, validates Host/Origin, and has no login or TLS; do not expose it through port forwarding or a proxy. LAN/VPS support needs authentication, authorization, quotas and a hardened worker design first.
 
@@ -96,11 +95,11 @@ npm --prefix web exec -- playwright install chromium
 npm --prefix web run test:e2e
 ```
 
-Browser tests start an isolated Go server and use a temporary data directory. Go runner tests use an explicit fake Podman executable; they do **not** prove that real ConTeXt/PDF rendering works. The generated document, split-file export, MetaPost smoke input and AdvancedKit-derived Persian/emoji setup have been compiled through the user-provided LMTX MCP and representative PDFs visually checked. This validates the exported inputs; local Podman/image provisioning remains unverified in this environment.
+Browser tests start an isolated Go server and use a temporary data directory. Go runner tests use an explicit fake Podman executable; they do **not** prove that real ConTeXt/PDF rendering works. The standard nested-file project with a cover, formula and MetaPost component was compiled through the user-provided LMTX MCP. The new language-specific Persian entry with Vazirmatn and a representative color-emoji subset was also compiled and visually checked; A5 full-book and A4 cover-only PDFs were verified. This validates the exported inputs; local Podman/image provisioning remains unverified in this environment.
 
 ## Persian, emoji and resource workflow
 
-In **Template Studio**, upload a Persian font such as AdvancedKit's `m-Vazirmatn_wght.ttf` and optionally its `m-Twemoji.Mozilla.ttf`. Open **Persian + emoji starter (AdvancedKit)**, select the font files, and create a separate Persian template. Choose that template for a book. Fonts are copied into the isolated build and ZIP export; they do not need to be installed on the host.
+In **Template Studio**, upload a Persian font such as AdvancedKit's `m-Vazirmatn_wght.ttf` and optionally its `m-Twemoji.Mozilla.ttf`. Open **Persian + emoji starter (AdvancedKit)**, select the font files, and create a separate Persian template. The new template preserves existing language entries. In Writing, add its Persian entry to the book. Fonts are copied into the isolated build and ZIP export; they do not need to be installed on the host.
 
 For a custom template, attach the required fonts and reference their displayed exact generated filenames with `file:` in setup. The starter follows AdvancedKit's Persian font features, variable weights, bidi and color-emoji fallback. A compatible variable Persian font is needed for its weight mappings; it does not guarantee all fonts or all emoji sequences work. Fonts retain their own licenses and are not bundled with the application.
 

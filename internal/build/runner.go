@@ -7,11 +7,11 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/seyalco/ConTeXt-Lab/internal/workspace"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -26,7 +26,7 @@ type Result struct {
 }
 type Input struct {
 	Source string
-	Assets map[string][]byte
+	Files  map[string][]byte
 }
 type Runner interface {
 	Build(context.Context, Input) (Result, error)
@@ -90,13 +90,16 @@ func (p Podman) Build(parent context.Context, input Input) (Result, error) {
 		return Result{}, err
 	}
 	total := 0
-	for name, data := range input.Assets {
-		if !validAssetName(name) || len(data) > 5<<20 {
+	for name, data := range input.Files {
+		if !workspace.ValidProjectFile(name) || len(data) > 5<<20 {
 			return Result{}, errors.New("invalid build asset")
 		}
 		total += len(data)
-		if total > 50<<20 || len(input.Assets) > 100 {
+		if total > 64<<20 || len(input.Files) > 6000 {
 			return Result{}, errors.New("build assets exceed limits")
+		}
+		if err = os.MkdirAll(filepath.Dir(filepath.Join(job, name)), 0700); err != nil {
+			return Result{}, err
 		}
 		if err = os.WriteFile(filepath.Join(job, name), data, 0600); err != nil {
 			return Result{}, err
@@ -153,7 +156,3 @@ func (p Podman) Build(parent context.Context, input Input) (Result, error) {
 	}
 	return Result{Success: true, Log: log.String(), PDF: pdf}, nil
 }
-
-var assetNamePattern = regexp.MustCompile(`^[a-f0-9]{32}\.(png|jpg|ttf|otf)$`)
-
-func validAssetName(name string) bool { return assetNamePattern.MatchString(name) }

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ConTeXt Lab</title><link rel="stylesheet" href="/app.css"><script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="ConTeXt Lab home"><span class="brand-mark">C</span><span>ConTeXt <b>Lab</b></span></a>
+    <span class="top-caption">A quieter place to make beautiful documents</span>
+    <div class="top-actions"><span class="save-status" id="save-status" role="status">Loading…</span><button id="save" class="button secondary">Save changes</button><button id="build" class="button primary">Build PDF <span>↗</span></button></div>
+  </header>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="sidebar-label">YOUR WORKSPACE</div>
+      <nav aria-label="Workspace"><button class="nav-item active" data-section="writing"><span>▤</span> Writing <small>Books & sources</small></button><button class="nav-item" data-section="templates"><span>◇</span> Template studio <small>Design & setup</small></button><button class="nav-item" data-section="skills"><span>✳</span> Skills <small>Instructions for AI</small></button></nav>
+      <div class="sidebar-note"><div class="note-icon">✦</div><strong>Made for your ideas</strong><p>Keep your words separate from the design. Bring them together when you build.</p></div>
+      <div class="sidebar-footer">ConTeXt Lab <span>EARLY PREVIEW</span></div>
+    </aside>
+    <main class="main">
+      <div class="main-inner">
+        <section id="writing" class="section">
+          <div class="page-head"><div><div class="eyebrow">YOUR WRITING SPACE</div><h1>Writing desk<span class="period">.</span></h1><p>Your books, their words, and the ideas behind them.</p></div><button class="button secondary" id="new-book">＋ New book</button></div>
+          <div class="workspace-grid">
+            <aside class="panel collection"><div class="panel-head"><div><span class="eyebrow">COLLECTION</span><h2>Books</h2></div><span id="book-count" class="counter"></span></div><div id="book-list" class="book-list"></div></aside>
+            <div class="editor-column">
+              <div class="panel editor-panel"><div class="editor-heading"><div><span class="eyebrow">CURRENT BOOK</span><input id="book-title" aria-label="Book title" class="title-input" dir="auto" placeholder="Untitled book"></div><label class="template-select">Template <select id="book-template" aria-label="Book template"></select></label></div>
+                <div class="tabs" role="tablist" aria-label="Writing views"><button class="tab active" role="tab" aria-selected="true">Write</button><span class="tab muted" title="Planned">Books & sources · soon</span><span class="tab muted" title="Planned">Files & media · soon</span></div>
+                <div class="editor-toolbar"><span>CONTEXT CONTENT</span><span>Supports mixed LTR / RTL text</span></div>
+                <textarea id="book-body" class="writing-area" dir="auto" spellcheck="true" aria-label="Book content"></textarea>
+                <div class="editor-footer"><span>Write in ConTeXt. The selected template supplies the document setup.</span><span id="word-count"></span></div>
+              </div>
+              <div id="build-message" class="build-message" role="status">Your PDF will appear here after a successful build.</div>
+              <details id="build-details"><summary>Build log</summary><pre id="build-log"></pre></details>
+            </div>
+            <aside class="panel preview-panel"><div class="panel-head preview-head"><div><span class="eyebrow">THE FINISHED PAGE</span><h2>PDF preview</h2></div><span class="preview-dot"></span></div><div id="preview-empty" class="preview-empty"><div class="paper-icon">▤</div><h3>A little room to imagine</h3><p>Build your book to see the finished PDF here.</p></div><iframe id="pdf" title="PDF preview" hidden></iframe></aside>
+          </div>
+        </section>
+        <section id="templates" class="section" hidden><div class="page-head"><div><div class="eyebrow">MAKE IT YOURS</div><h1>Template studio<span class="period">.</span></h1><p>Shape the design once. Let your books focus on their words.</p></div><button id="new-template" class="button secondary">＋ New template</button></div><div class="two-column"><aside class="panel collection"><div class="panel-head"><div><span class="eyebrow">YOUR DESIGNS</span><h2>Templates</h2></div></div><div id="template-list" class="book-list"></div></aside><div class="panel detail-panel"><span class="eyebrow">TEMPLATE SETUP</span><input id="template-name" class="title-input" aria-label="Template name" dir="auto"><p class="helper">Set up paper, fonts, and reusable ConTeXt commands here. Changes affect books using this template after their next build.</p><label class="field-label" for="template-setup">SETUP SOURCE</label><textarea id="template-setup" class="code-area" dir="ltr" spellcheck="false"></textarea><div class="editor-footer">The book content is kept separately.</div></div></div></section>
+        <section id="skills" class="section" hidden><div class="page-head"><div><div class="eyebrow">YOUR AI PLAYBOOK</div><h1>Skills<span class="period">.</span></h1><p>Write reusable instructions for your future AI workflows.</p></div><button id="new-skill" class="button secondary">＋ New skill</button></div><div class="notice"><strong>AI connections are not available yet.</strong> Skills can be created and edited now, but they are not sent to a model in this preview.</div><div class="two-column"><aside class="panel collection"><div class="panel-head"><div><span class="eyebrow">INSTRUCTIONS</span><h2>Skill library</h2></div></div><div id="skill-list" class="book-list"></div></aside><div class="panel detail-panel"><span class="eyebrow">SKILL</span><input id="skill-name" class="title-input" aria-label="Skill name" dir="auto"><label class="field-label" for="skill-scope">SCOPE</label><input id="skill-scope" class="text-input" dir="auto" placeholder="General or a template name"><label class="field-label" for="skill-instructions">INSTRUCTIONS</label><textarea id="skill-instructions" class="code-area" dir="auto"></textarea></div></div></section>
+      </div>
+    </main>
+  </div>
+  <div id="toast" class="toast" role="alert" hidden></div>
+</body></html>

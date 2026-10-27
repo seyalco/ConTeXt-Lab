@@ -13,20 +13,25 @@ const MaxBytes = 4 << 20
 
 // Body is canonical only for source-mode books.
 // Document is the canonical content of a structured book; generated TeX is derived.
+type WritingLevel struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
 type Book struct {
-	Tags       map[string]string `json:"tags,omitempty"`
-	ID         string            `json:"id"`
-	Title      string            `json:"title"`
-	Body       string            `json:"body,omitempty"`
-	TemplateID string            `json:"template_id"`
-	Mode       string            `json:"mode,omitempty"`
-	Document   *Node             `json:"document,omitempty"`
-	References []Reference       `json:"references,omitempty"`
-	Entries    []Entry           `json:"entries"`
-	EntryID    string            `json:"entry_id"`
-	Images     []string          `json:"images,omitempty"`
-	Author     Author            `json:"author"`
-	OutputID   string            `json:"output_id"`
+	WritingLevels []WritingLevel    `json:"writing_levels,omitempty"`
+	Tags          map[string]string `json:"tags,omitempty"`
+	ID            string            `json:"id"`
+	Title         string            `json:"title"`
+	Body          string            `json:"body,omitempty"`
+	TemplateID    string            `json:"template_id"`
+	Mode          string            `json:"mode,omitempty"`
+	Document      *Node             `json:"document,omitempty"`
+	References    []Reference       `json:"references,omitempty"`
+	Entries       []Entry           `json:"entries"`
+	EntryID       string            `json:"entry_id"`
+	Images        []string          `json:"images,omitempty"`
+	Author        Author            `json:"author"`
+	OutputID      string            `json:"output_id"`
 }
 type Entry struct {
 	ID         string    `json:"id"`
@@ -70,6 +75,7 @@ type Component struct {
 	Source string `json:"source"`
 }
 type Section struct {
+	Level    int    `json:"level,omitempty"`
 	ID       string `json:"id"`
 	Title    string `json:"title"`
 	Kind     string `json:"kind"`
@@ -402,6 +408,9 @@ func (w Workspace) Validate() error {
 			}
 			imageIDs[id] = true
 		}
+		if err := validateWritingLevels(b); err != nil {
+			return err
+		}
 		entryIDs, entryLanguages := map[string]bool{}, map[string]bool{}
 		selectedEntry := false
 		for _, entry := range b.Entries {
@@ -432,12 +441,33 @@ func (w Workspace) Validate() error {
 				return errors.New("an entry needs between 1 and 200 pages")
 			}
 			sections := map[string]bool{}
+			previousDepth := 0
 			for _, section := range entry.Sections {
+				depth := section.Level
+				if depth == 0 {
+					depth = 1
+					if section.Kind == "section" {
+						depth = 2
+					}
+					if section.Kind == "subsection" {
+						depth = 3
+					}
+					if depth > previousDepth+1 {
+						depth = previousDepth + 1
+					}
+					if depth > writingLevelCount(b) {
+						depth = writingLevelCount(b)
+					}
+				}
+				if depth < 1 || depth > writingLevelCount(b) || depth > previousDepth+1 {
+					return errors.New("invalid page navigation level or missing parent")
+				}
+				previousDepth = depth
 				if !ValidID(section.ID) || section.ID == "cover" || sections[section.ID] {
 					return errors.New("invalid or duplicate section ID")
 				}
 				sections[section.ID] = true
-				if section.Kind != "chapter" && section.Kind != "section" && section.Kind != "text" {
+				if section.Kind != "chapter" && section.Kind != "section" && section.Kind != "subsection" && section.Kind != "text" {
 					return errors.New("invalid section kind")
 				}
 				if len(section.Title) > 1000 {
@@ -650,10 +680,13 @@ func SectionContent(section Section, refs []Reference) string {
 		}
 		content = nodeTeX(*section.Document, byID)
 	}
-	if section.Kind == "chapter" || section.Kind == "section" {
+	if section.Kind == "chapter" || section.Kind == "section" || section.Kind == "subsection" {
 		command := "LabChapter"
 		if section.Kind == "section" {
 			command = "LabSection"
+		}
+		if section.Kind == "subsection" {
+			command = "LabSubsection"
 		}
 		content = "\\" + command + "{" + EscapeTeX(section.Title) + "}\n\n" + content
 	}

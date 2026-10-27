@@ -1,4 +1,12 @@
 import { useEffect, useRef, useState } from "react";
+import { WritingNavigation } from "./WritingNavigation";
+import {
+  defaultWritingLevels,
+  outlinePages,
+  branchEnd,
+  moveBranch,
+  siblingIndex,
+} from "./writingOutline";
 import { ComponentLibrary } from "./ComponentLibrary";
 import { defaultGeneralComponents } from "./generalComponents";
 import { useTheme } from "./useTheme";
@@ -118,6 +126,11 @@ export function App() {
     book?.entries.find((e) => e.id === book.entry_id) || book?.entries[0];
   const section =
     entry?.sections.find((s) => s.id === sectionID) || entry?.sections[0];
+  const writingLevels = book?.writing_levels?.length
+    ? book.writing_levels
+    : defaultWritingLevels();
+  const outline = outlinePages(entry?.sections || [], writingLevels.length);
+  const currentOutline = outline.find((p) => p.page.id === section?.id);
   const template = ws.value?.templates.find((t) => t.id === book?.template_id);
   const fileSelection = stageSelections[stage] || {
     file: stageFile[stage],
@@ -189,7 +202,9 @@ export function App() {
     if (entry && section)
       editEntry({
         sections: entry.sections.map((s) =>
-          s.id === section.id ? { ...s, ...patch } : s,
+          s.id === section.id
+            ? { ...s, level: currentOutline?.depth || 1, ...patch }
+            : s,
         ),
       });
   }
@@ -350,31 +365,65 @@ export function App() {
     setLanguageName("");
     setLanguageCode("");
   }
-  function addPage() {
-    if (!entry) return;
+  function addPage(depth = 1, parent = "") {
+    if (!entry || entry.sections.length >= 200) return;
     const id = uid();
-    editEntry({
-      sections: [
-        ...entry.sections,
-        {
-          id,
-          title: "Untitled page",
-          kind: "chapter",
-          format: "structured",
-          document: emptyDocument(),
-        },
-      ],
+    const pages = outline.map((p) => ({ ...p.page, level: p.depth }));
+    const parentIndex = outline.findIndex((p) => p.page.id === parent);
+    if (
+      depth > 1 &&
+      (parentIndex < 0 || outline[parentIndex].depth !== depth - 1)
+    )
+      return;
+    const index = depth === 1 ? pages.length : branchEnd(outline, parentIndex);
+    pages.splice(index, 0, {
+      id,
+      title: "Untitled page",
+      level: depth,
+      kind:
+        depth === 1
+          ? "chapter"
+          : depth === 2
+            ? "section"
+            : depth === 3
+              ? "subsection"
+              : "text",
+      format: "structured",
+      document: emptyDocument(),
     });
+    editEntry({ sections: pages });
     setSectionID(id);
     setTab("pages");
   }
   function movePage(index: number, delta: number) {
-    if (!entry) return;
-    const sections = [...entry.sections],
-      next = index + delta;
-    if (next < 0 || next >= sections.length) return;
-    [sections[index], sections[next]] = [sections[next], sections[index]];
-    editEntry({ sections });
+    if (entry)
+      editEntry({
+        sections: moveBranch(
+          entry.sections,
+          writingLevels.length,
+          index,
+          delta,
+        ),
+      });
+  }
+  function setPageLevel(depth: number) {
+    if (!entry || !currentOutline) return;
+    const index = outline.indexOf(currentOutline),
+      end = branchEnd(outline, index);
+    const delta = depth - currentOutline.depth;
+    const pages = outline.map((p, i) => ({
+      ...p.page,
+      level:
+        i >= index && i < end
+          ? Math.min(writingLevels.length, p.depth + delta)
+          : p.depth,
+    }));
+    editEntry({
+      sections: outlinePages(pages, writingLevels.length).map((p) => ({
+        ...p.page,
+        level: p.depth,
+      })),
+    });
   }
   function moveStage(index: number, delta: number) {
     if (!template) return;
@@ -871,7 +920,9 @@ export function App() {
                                 setMode("writing");
                               }}
                             >
-                              <span className="item-icon">{i + 1}</span>
+                              <span className="item-icon">
+                                {outline[i]?.number || i + 1}
+                              </span>
                               <span className="item-text">
                                 <strong dir="auto">
                                   {s.title || "Untitled page"}
@@ -881,14 +932,14 @@ export function App() {
                             <div className="step-tools">
                               <button
                                 aria-label={`Move page ${i + 1} up`}
-                                disabled={i === 0}
+                                disabled={siblingIndex(outline, i, -1) < 0}
                                 onClick={() => movePage(i, -1)}
                               >
                                 ↑
                               </button>
                               <button
                                 aria-label={`Move page ${i + 1} down`}
-                                disabled={i === e.sections.length - 1}
+                                disabled={siblingIndex(outline, i, 1) < 0}
                                 onClick={() => movePage(i, 1)}
                               >
                                 ↓
@@ -899,7 +950,7 @@ export function App() {
                     </div>
                   ))}
                 </nav>
-                <button className="button secondary" onClick={addPage}>
+                <button className="button secondary" onClick={() => addPage()}>
                   + New page
                 </button>
                 <label className="add-step-label">
@@ -1101,6 +1152,31 @@ export function App() {
                       </div>
                     </div>
                   )}
+                  {mode === "writing" && (
+                    <WritingNavigation
+                      key={book.id}
+                      levels={writingLevels}
+                      pages={entry.sections}
+                      selected={section.id}
+                      onSelect={(id) => {
+                        setSectionID(id);
+                        setTab("pages");
+                      }}
+                      onAdd={addPage}
+                      onLevels={(levels) => {
+                        editBook({
+                          writing_levels: levels,
+                          entries: book.entries.map((e) => ({
+                            ...e,
+                            sections: outlinePages(
+                              e.sections,
+                              levels.length,
+                            ).map((p) => ({ ...p.page, level: p.depth })),
+                          })),
+                        });
+                      }}
+                    />
+                  )}
                   <div
                     className="tabs writing-tabs"
                     role="group"
@@ -1153,19 +1229,52 @@ export function App() {
                             }
                           />
                         </div>
-                        <select
-                          aria-label="Page heading"
-                          value={section.kind}
-                          onChange={(e) =>
-                            editSection({
-                              kind: e.target.value as Section["kind"],
-                            })
-                          }
-                        >
-                          <option value="chapter">Chapter</option>
-                          <option value="section">Section</option>
-                          <option value="text">Text only</option>
-                        </select>
+                        <div className="page-position">
+                          <label>
+                            Navigation level
+                            <select
+                              aria-label="Page navigation level"
+                              value={currentOutline?.depth || 1}
+                              onChange={(e) =>
+                                setPageLevel(Number(e.target.value))
+                              }
+                            >
+                              {writingLevels.map((l, i) => (
+                                <option
+                                  key={l.id}
+                                  value={i + 1}
+                                  disabled={
+                                    i >
+                                    (outline[
+                                      outline.findIndex(
+                                        (p) => p.page.id === section.id,
+                                      ) - 1
+                                    ]?.depth || 0)
+                                  }
+                                >
+                                  {l.name}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <label>
+                            PDF heading
+                            <select
+                              aria-label="Page heading"
+                              value={section.kind}
+                              onChange={(e) =>
+                                editSection({
+                                  kind: e.target.value as Section["kind"],
+                                })
+                              }
+                            >
+                              <option value="chapter">Chapter</option>
+                              <option value="section">Section</option>
+                              <option value="subsection">Subsection</option>
+                              <option value="text">Text only</option>
+                            </select>
+                          </label>
+                        </div>
                       </div>
                       {section.format === "structured" ? (
                         <WritingEditor

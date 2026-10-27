@@ -13,10 +13,15 @@ export interface DocumentNode {
   text?: string;
   marks?: { type: string }[];
 }
+export interface WritingLevel {
+  id: string;
+  name: string;
+}
 export interface Section {
+  level?: number;
   id: string;
   title: string;
-  kind: "chapter" | "section" | "text";
+  kind: "chapter" | "section" | "subsection" | "text";
   format: "structured" | "context";
   document?: DocumentNode;
   source?: string;
@@ -62,6 +67,7 @@ export interface LanguageProfile {
   typography: string;
 }
 export interface Book {
+  writing_levels?: WritingLevel[];
   tags?: Record<string, string>;
   id: string;
   title: string;

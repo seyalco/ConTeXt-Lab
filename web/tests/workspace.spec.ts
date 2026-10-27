@@ -919,3 +919,248 @@ test("Neutral themes keep readable text contrast without green surfaces", async 
     expect(values.panelContrast).toBeGreaterThan(7);
   }
 });
+
+test("Writing navigation filters children, moves whole chapters and preserves text across levels and languages", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "+ New book", exact: true }).click();
+  const book = await page
+    .getByLabel("Current book", { exact: true })
+    .inputValue();
+  const title = page.getByLabel("Page title", { exact: true });
+  await title.fill("First chapter");
+  await page.getByRole("button", { name: "Add Section", exact: true }).click();
+  await title.fill("First section");
+  await page
+    .getByRole("button", { name: "Add Subsection", exact: true })
+    .click();
+  await title.fill("First detail");
+  await page
+    .getByRole("textbox", { name: "Book content", exact: true })
+    .fill("Keep this detail — می‌نویسم.");
+  await page.getByRole("button", { name: "Add Section", exact: true }).click();
+  await title.fill("Second section");
+  await expect(
+    page.getByLabel("Navigate Subsection", { exact: true }),
+  ).toBeDisabled();
+  await page.getByRole("button", { name: "Add Chapter", exact: true }).click();
+  await title.fill("Second chapter");
+  await page.getByRole("button", { name: "Add Section", exact: true }).click();
+  await title.fill("Other section");
+  await expect(
+    page.getByLabel("Navigate Section", { exact: true }).locator("option"),
+  ).toHaveText(["Choose Section", "1. Other section"]);
+  await page
+    .getByLabel("Navigate Chapter", { exact: true })
+    .selectOption({ label: "1. First chapter" });
+  await expect(
+    page.getByLabel("Navigate Section", { exact: true }).locator("option"),
+  ).toHaveText(["Choose Section", "1. First section", "2. Second section"]);
+  await page
+    .getByLabel("Navigate Section", { exact: true })
+    .selectOption({ label: "1. First section" });
+  await page
+    .getByLabel("Navigate Subsection", { exact: true })
+    .selectOption({ label: "1. First detail" });
+  await expect(
+    page.getByRole("textbox", { name: "Book content", exact: true }),
+  ).toContainText("Keep this detail");
+  await page.getByLabel("Move page 1 down", { exact: true }).click();
+  await expect(
+    page.getByLabel("Navigate Chapter", { exact: true }).locator("option"),
+  ).toHaveText(["Choose Chapter", "1. Second chapter", "2. First chapter"]);
+  await expect(
+    page.getByLabel("Navigate Section", { exact: true }),
+  ).toHaveValue(
+    (await page
+      .getByLabel("Navigate Section")
+      .locator("option")
+      .nth(1)
+      .getAttribute("value")) as string,
+  );
+  await save(page);
+  await page.reload();
+  await page.getByLabel("Current book", { exact: true }).selectOption(book);
+  await page
+    .getByLabel("Navigate Chapter", { exact: true })
+    .selectOption({ label: "2. First chapter" });
+  await page
+    .getByLabel("Navigate Section", { exact: true })
+    .selectOption({ label: "1. First section" });
+  await page
+    .getByLabel("Navigate Subsection", { exact: true })
+    .selectOption({ label: "1. First detail" });
+  await expect(
+    page.getByRole("textbox", { name: "Book content", exact: true }),
+  ).toContainText("می‌نویسم");
+  await page
+    .getByRole("button", { name: "Add writing language", exact: true })
+    .click();
+  await page
+    .getByLabel("New writing language name", { exact: true })
+    .fill("French");
+  await page
+    .getByLabel("New writing language code", { exact: true })
+    .fill("fr");
+  await page
+    .getByRole("button", {
+      name: "Create language & start writing",
+      exact: true,
+    })
+    .click();
+  await expect(
+    page.getByLabel("Navigate Chapter", { exact: true }).locator("option"),
+  ).toHaveCount(2);
+  await expect(
+    page.getByLabel("Navigate Section", { exact: true }),
+  ).toBeDisabled();
+});
+
+test("Writing level names and count persist, and removing levels keeps all page content", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "+ New book", exact: true }).click();
+  const book = await page
+    .getByLabel("Current book", { exact: true })
+    .inputValue();
+  await page
+    .getByRole("button", { name: "Customize levels", exact: true })
+    .click();
+  await page.getByLabel("Level 1 name", { exact: true }).fill("Volume");
+  await page.getByLabel("Level 2 name", { exact: true }).fill("Topic");
+  await page.getByLabel("Level 3 name", { exact: true }).fill("Detail");
+  await page.getByRole("button", { name: "Add level", exact: true }).click();
+  await page.getByLabel("Level 4 name", { exact: true }).fill("Note");
+  await page.getByRole("button", { name: "Apply levels", exact: true }).click();
+  for (const name of ["Topic", "Detail", "Note"]) {
+    await page
+      .getByRole("button", { name: `Add ${name}`, exact: true })
+      .click();
+    await page.getByLabel("Page title", { exact: true }).fill(`${name} page`);
+  }
+  await page
+    .getByRole("textbox", { name: "Book content", exact: true })
+    .fill("Deep text remains editable.");
+  await save(page);
+  await page.reload();
+  await page.getByLabel("Current book", { exact: true }).selectOption(book);
+  await expect(
+    page.getByLabel("Navigate Volume", { exact: true }),
+  ).toBeVisible();
+  await page
+    .getByLabel("Navigate Topic", { exact: true })
+    .selectOption({ label: "1. Topic page" });
+  await page
+    .getByLabel("Navigate Detail", { exact: true })
+    .selectOption({ label: "1. Detail page" });
+  await page
+    .getByLabel("Navigate Note", { exact: true })
+    .selectOption({ label: "1. Note page" });
+  await expect(
+    page.getByRole("textbox", { name: "Book content", exact: true }),
+  ).toHaveText("Deep text remains editable.");
+  await page
+    .getByRole("button", { name: "Customize levels", exact: true })
+    .click();
+  for (let i = 0; i < 3; i++)
+    await page
+      .getByRole("button", { name: "Remove last level", exact: true })
+      .click();
+  await expect(
+    page.getByRole("button", { name: "Remove last level", exact: true }),
+  ).toBeDisabled();
+  await page.getByLabel("Level 1 name", { exact: true }).fill("");
+  await expect(
+    page.getByRole("button", { name: "Apply levels", exact: true }),
+  ).toBeDisabled();
+  await page.getByLabel("Level 1 name", { exact: true }).fill("Page");
+  await page.getByRole("button", { name: "Apply levels", exact: true }).click();
+  await expect(
+    page.getByLabel("Navigate Page", { exact: true }).locator("option"),
+  ).toHaveCount(5);
+  await expect(
+    page.getByRole("textbox", { name: "Book content", exact: true }),
+  ).toHaveText("Deep text remains editable.");
+  await save(page);
+  await page.reload();
+  await page.getByLabel("Current book", { exact: true }).selectOption(book);
+  await page
+    .getByLabel("Navigate Page", { exact: true })
+    .selectOption({ label: "4. Note page" });
+  await expect(
+    page.getByRole("textbox", { name: "Book content", exact: true }),
+  ).toHaveText("Deep text remains editable.");
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+});
+
+test("Existing pages can change navigation level with their descendants, independently of PDF headings", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "+ New book", exact: true }).click();
+  const book = await page
+    .getByLabel("Current book", { exact: true })
+    .inputValue();
+  await page.getByLabel("Page title", { exact: true }).fill("Root A");
+  await page.getByRole("button", { name: "+ New page", exact: true }).click();
+  await page.getByLabel("Page title", { exact: true }).fill("Branch B");
+  await page
+    .getByLabel("Page navigation level", { exact: true })
+    .selectOption("2");
+  await expect(
+    page.getByLabel("Navigate Section", { exact: true }).locator("option"),
+  ).toHaveText(["Choose Section", "1. Branch B"]);
+  await expect(page.getByLabel("Page heading", { exact: true })).toHaveValue(
+    "chapter",
+  );
+  await page
+    .getByRole("button", { name: "Add Subsection", exact: true })
+    .click();
+  await page.getByLabel("Page title", { exact: true }).fill("Child B");
+  await page
+    .getByLabel("Navigate Section", { exact: true })
+    .selectOption({ label: "1. Branch B" });
+  await page
+    .getByLabel("Page navigation level", { exact: true })
+    .selectOption("1");
+  await page
+    .getByLabel("Navigate Section", { exact: true })
+    .selectOption({ label: "1. Child B" });
+  await expect(page.getByLabel("Page heading", { exact: true })).toHaveValue(
+    "subsection",
+  );
+  await expect(
+    page.getByLabel("Page navigation level", { exact: true }),
+  ).toHaveValue("2");
+  await page
+    .getByRole("button", { name: "Customize levels", exact: true })
+    .click();
+  for (let i = 0; i < 5; i++)
+    await page.getByRole("button", { name: "Add level", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Add level", exact: true }),
+  ).toBeDisabled();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(
+    page.getByLabel("Writing navigation", { exact: true }).locator("select"),
+  ).toHaveCount(3);
+  await save(page);
+  await page.reload();
+  await page.getByLabel("Current book", { exact: true }).selectOption(book);
+  await page
+    .getByLabel("Navigate Chapter", { exact: true })
+    .selectOption({ label: "2. Branch B" });
+  await page
+    .getByLabel("Navigate Section", { exact: true })
+    .selectOption({ label: "1. Child B" });
+  await expect(page.getByLabel("Page title", { exact: true })).toHaveValue(
+    "Child B",
+  );
+});

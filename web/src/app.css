@@ -2101,3 +2101,103 @@ textarea::placeholder {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+.writing-navigation {
+  margin: 0 0 1.5rem;
+  padding: 1.2rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+}
+.outline-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+.outline-heading p,
+.outline-settings p {
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin: 0.35rem 0;
+}
+.outline-fields {
+  display: flex;
+  gap: 1rem;
+  overflow-x: auto;
+  padding-bottom: 0.5rem;
+}
+.outline-field {
+  flex: 1 0 175px;
+  min-width: 0;
+}
+.outline-field label,
+.outline-settings label,
+.page-position label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.outline-field select,
+.outline-settings input {
+  width: 100%;
+  min-width: 0;
+  padding: 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+}
+.outline-add {
+  margin-top: 0.5rem;
+  padding: 0.25rem 0;
+  color: var(--accent-dark);
+  background: none;
+  border: 0;
+  font-size: 0.8rem;
+  text-align: start;
+}
+.outline-settings {
+  border-top: 1px solid var(--line);
+  margin-top: 1rem;
+  padding-top: 1rem;
+  display: grid;
+  gap: 0.8rem;
+}
+.outline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.page-position {
+  display: flex;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+.page-position select {
+  max-width: 170px;
+}
+@media (max-width: 700px) {
+  .outline-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .outline-fields {
+    flex-direction: column;
+  }
+  .outline-field {
+    flex: auto;
+  }
+}
+.editor-heading .page-position select {
+  flex: none;
+  width: 100%;
+  min-height: 38px;
+}
+.outline-field label,
+.outline-add {
+  overflow-wrap: anywhere;
+}

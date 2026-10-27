@@ -34,3 +34,9 @@ Exact generated English and Persian-tagged projects were compiled through remote
 ## Light and dark appearance
 
 The theme bootstrap is a blocking same-origin public script compatible with the existing script-src CSP; no inline-script exception was added. Theme changes reconfigure the CodeMirror theme compartment instead of remounting its editor. The frontend build, Go race tests/vet and all fourteen browser scenarios were validated on 2026-10-27; desktop, mobile and code-editor dark palettes were visually inspected. Browser coverage checks pre-app initialization with the main module held, system updates, persistent explicit selection, blocked localStorage, unchanged workspace save state, editor content/undo preservation and mobile width. Generated ConTeXt sources and document compilation are outside this interface-only change.
+
+## Neutral palettes and template-driven writing components
+
+On 2026-10-27 the production build, Go race tests/vet and sixteen browser scenarios passed. The added component workflow renames/reorders a general control, hides another, changes its ConTeXt definition, creates a custom editable block, wraps selected formatted text, edits the block body, checks exported escaping/separation, and reopens it. Theme checks verify neutral canvas RGB spread and body/editor contrast above 7:1 in both palettes.
+
+Go coverage verifies stable symbolic bindings, separate general/custom setup definitions, hidden runtime definitions, explicit empty-vs-legacy toolbar configuration, allowed actions and atomic/text component type matching. The exact generated project compiled through remote ConTeXt LMTX; its one-page PDF was rendered and inspected for a template-defined chapter command, customized emphasis, a two-paragraph quote, escaped editable text/inline formatting inside a framed component, and a static custom command. Local Podman provisioning remains unverified.

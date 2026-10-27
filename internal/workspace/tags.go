@@ -27,7 +27,7 @@ type TemplateFile struct {
 	Variants []FileVariant `json:"variants,omitempty"`
 }
 
-var BuiltinFiles = map[string]bool{"resources": true, "layout": true, "typography": true, "metadata": true, "components": true, "symbols": true, "formulas": true, "metapost": true, "references": true, "cover": true, "direction": true}
+var BuiltinFiles = map[string]bool{"resources": true, "layout": true, "typography": true, "metadata": true, "components": true, "symbols": true, "formulas": true, "metapost": true, "references": true, "cover": true, "direction": true, "general": true, "custom": true, "text-components": true}
 
 func TagCatalog(t Template) map[string]string {
 	catalog := map[string]string{}

@@ -15,7 +15,13 @@ import {
 } from "prosemirror-commands";
 import { keymap } from "prosemirror-keymap";
 import { history, undo, redo } from "prosemirror-history";
-import type { DocumentNode } from "./types";
+import type {
+  DocumentNode,
+  Component,
+  GeneralComponent,
+  GeneralAction,
+} from "./types";
+import { defaultGeneralComponents } from "./generalComponents";
 
 const schema = new Schema({
   nodes: basicSchema.spec.nodes.remove("image").append({
@@ -46,6 +52,24 @@ const schema = new Schema({
       attrs: { component_id: {}, label: { default: "Reusable block" } },
       toDOM(node) {
         return ["div", { class: "doc-component" }, node.attrs.label];
+      },
+    },
+    component_text: {
+      group: "block",
+      content: "inline*",
+      defining: true,
+      attrs: { component_id: {}, label: { default: "Custom text" } },
+      toDOM(node) {
+        return [
+          "div",
+          { class: "doc-component doc-component-text" },
+          [
+            "span",
+            { class: "component-label", contenteditable: "false" },
+            node.attrs.label,
+          ],
+          ["div", { class: "component-body", dir: "auto" }, 0],
+        ];
       },
     },
     citation: {
@@ -148,14 +172,34 @@ export const SourceEditor = forwardRef<
   return <div className="source-editor" ref={host} />;
 });
 export interface WritingHandle {
-  insertComponent(id: string, label: string): void;
+  insertComponent(id: string, label: string, kind?: Component["kind"]): void;
   insertFigure(id: string, caption: string, width: number): void;
   insertCitation(id: string): void;
 }
 export const WritingEditor = forwardRef<
   WritingHandle,
-  { value: DocumentNode; onChange: (value: DocumentNode) => void }
->(function WritingEditor({ value, onChange }, ref) {
+  {
+    value: DocumentNode;
+    onChange: (value: DocumentNode) => void;
+    generalComponents?: GeneralComponent[];
+    components?: Component[];
+    onManageComponents?: () => void;
+  }
+>(function WritingEditor(
+  {
+    value,
+    onChange,
+    generalComponents = defaultGeneralComponents(),
+    components = [],
+    onManageComponents,
+  },
+  ref,
+) {
+  const visibleCustom = components.filter((c) => !c.hidden);
+  const general = useRef(generalComponents);
+  general.current = generalComponents;
+  const permitted = (action: GeneralAction) =>
+    general.current.some((c) => c.action === action && c.enabled);
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const changed = useRef(onChange);
@@ -171,8 +215,12 @@ export const WritingEditor = forwardRef<
           keymap({
             "Mod-z": undo,
             "Mod-Shift-z": redo,
-            "Mod-b": toggleMark(schema.marks.strong),
-            "Mod-i": toggleMark(schema.marks.em),
+            "Mod-b": (state, dispatch, view) =>
+              !permitted("bold") ||
+              toggleMark(schema.marks.strong)(state, dispatch, view),
+            "Mod-i": (state, dispatch, view) =>
+              !permitted("italic") ||
+              toggleMark(schema.marks.em)(state, dispatch, view),
           }),
           keymap(baseKeymap),
         ],
@@ -230,18 +278,8 @@ export const WritingEditor = forwardRef<
           editor.focus();
         }
       },
-      insertComponent(id, label) {
-        const editor = view.current;
-        if (editor) {
-          editor.dispatch(
-            editor.state.tr
-              .replaceSelectionWith(
-                schema.nodes.component.create({ component_id: id, label }),
-              )
-              .scrollIntoView(),
-          );
-          editor.focus();
-        }
+      insertComponent(id, label, kind) {
+        insertCustom(id, label, kind);
       },
       insertCitation(id) {
         const editor = view.current;
@@ -259,6 +297,72 @@ export const WritingEditor = forwardRef<
     }),
     [],
   );
+  function insertCustom(
+    id: string,
+    label: string,
+    kind: Component["kind"] = "command",
+  ) {
+    const editor = view.current;
+    if (!editor) return;
+    const text = editor.state.doc.textBetween(
+      editor.state.selection.from,
+      editor.state.selection.to,
+      " ",
+    );
+    const selection = editor.state.selection;
+    const slice = selection.content();
+    const selected =
+      selection.$from.sameParent(selection.$to) &&
+      selection.$from.parent.inlineContent
+        ? selection.$from.parent.content.cut(
+            selection.$from.parentOffset,
+            selection.$to.parentOffset,
+          )
+        : slice.content.childCount === 1 &&
+            slice.content.firstChild?.inlineContent
+          ? slice.content.firstChild.content
+          : text
+            ? schema.text(text)
+            : undefined;
+    const node =
+      kind === "text"
+        ? schema.nodes.component_text.create(
+            { component_id: id, label },
+            selected,
+          )
+        : schema.nodes.component.create({ component_id: id, label });
+    const tr = editor.state.tr.replaceSelectionWith(node);
+    if (kind === "text") {
+      let position = -1;
+      tr.doc.descendants((n, pos) => {
+        if (
+          n.type === schema.nodes.component_text &&
+          n.attrs.component_id === id &&
+          pos < tr.selection.from
+        )
+          position = pos;
+      });
+      if (position >= 0)
+        tr.setSelection(
+          TextSelection.create(tr.doc, position + 1 + node.content.size),
+        );
+    }
+    editor.dispatch(tr.scrollIntoView());
+    editor.focus();
+  }
+  function runAction(action: GeneralAction) {
+    const commands: Record<GeneralAction, Command> = {
+      paragraph: setBlockType(schema.nodes.paragraph),
+      chapter: setBlockType(schema.nodes.heading, { level: 1 }),
+      section: setBlockType(schema.nodes.heading, { level: 2 }),
+      subsection: setBlockType(schema.nodes.heading, { level: 3 }),
+      bold: toggleMark(schema.marks.strong),
+      italic: toggleMark(schema.marks.em),
+      code: toggleMark(schema.marks.code),
+      quote: wrapIn(schema.nodes.blockquote),
+    };
+    if (permitted(action)) execute(commands[action]);
+  }
   function execute(command: Command) {
     const editor = view.current;
     if (editor) {
@@ -269,58 +373,81 @@ export const WritingEditor = forwardRef<
   return (
     <>
       <div
-        className="format-toolbar"
+        className="format-toolbar component-toolbar"
         role="toolbar"
         aria-label="Text formatting"
       >
-        <button
-          type="button"
-          onClick={() => execute(setBlockType(schema.nodes.paragraph))}
+        <div
+          className="toolbar-component-group"
+          role="group"
+          aria-label="General components"
         >
-          {m.paragraph}
-        </button>
-        <button
-          type="button"
-          onClick={() =>
-            execute(setBlockType(schema.nodes.heading, { level: 1 }))
-          }
+          <span className="toolbar-group-label">General</span>
+          {generalComponents
+            .filter((c) => c.enabled)
+            .map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => runAction(c.action)}
+              >
+                {c.name}
+              </button>
+            ))}
+          {!generalComponents.some((c) => c.enabled) && (
+            <small>No general components selected</small>
+          )}
+        </div>
+        <div
+          className="toolbar-component-group"
+          role="group"
+          aria-label="Custom components"
         >
-          {m.chapter}
-        </button>
-        <button
-          type="button"
-          onClick={() =>
-            execute(setBlockType(schema.nodes.heading, { level: 2 }))
-          }
+          <span className="toolbar-group-label">Custom</span>
+          {visibleCustom.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => insertCustom(c.id, c.name, c.kind)}
+            >
+              {c.name}
+            </button>
+          ))}
+          {!visibleCustom.length && (
+            <small>Define components in Template</small>
+          )}
+        </div>
+        <div
+          className="toolbar-history"
+          role="group"
+          aria-label="Editing history"
         >
-          {m.section}
-        </button>
-        <button
-          type="button"
-          aria-label={m.bold}
-          onClick={() => execute(toggleMark(schema.marks.strong))}
-        >
-          <b>B</b>
-        </button>
-        <button
-          type="button"
-          aria-label={m.italic}
-          onClick={() => execute(toggleMark(schema.marks.em))}
-        >
-          <i>I</i>
-        </button>
-        <button
-          type="button"
-          onClick={() => execute(wrapIn(schema.nodes.blockquote))}
-        >
-          {m.quote}
-        </button>
-        <button type="button" onClick={() => execute(undo)}>
-          {m.undo}
-        </button>
-        <button type="button" onClick={() => execute(redo)}>
-          {m.redo}
-        </button>
+          <button
+            type="button"
+            aria-label={m.undo}
+            title={m.undo}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => execute(undo)}
+          >
+            ↶
+          </button>
+          <button
+            type="button"
+            aria-label={m.redo}
+            title={m.redo}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => execute(redo)}
+          >
+            ↷
+          </button>
+          {onManageComponents && (
+            <button type="button" onClick={onManageComponents}>
+              Edit components
+            </button>
+          )}
+        </div>
       </div>
       <div ref={host} className="writing-editor" />
     </>

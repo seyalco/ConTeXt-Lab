@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { ComponentLibrary } from "./ComponentLibrary";
+import { defaultGeneralComponents } from "./generalComponents";
 import { useTheme } from "./useTheme";
 import { json, payload, request } from "./api";
 import {
@@ -44,6 +46,10 @@ import {
   type Skill,
 } from "./types";
 const stages: Record<Step, { title: string; description: string }> = {
+  components: {
+    title: "Components",
+    description: "General and custom building blocks",
+  },
   author: { title: "Author fields", description: "Defaults for book metadata" },
   cover: {
     title: "Cover design",
@@ -378,6 +384,17 @@ export function App() {
     [workflow[index], workflow[next]] = [workflow[next], workflow[index]];
     editTemplate({ workflow });
   }
+  function openComponents() {
+    if (!template) return;
+    setMode("template");
+    setStage("components");
+    setStageSelections((old) => ({
+      ...old,
+      components: { file: "components", version: "" },
+    }));
+    if (!template.workflow.includes("components"))
+      editTemplate({ workflow: [...template.workflow, "components"] });
+  }
   function hideStage(s: Step) {
     if (template)
       editTemplate({ workflow: template.workflow.filter((x) => x !== s) });
@@ -416,7 +433,8 @@ export function App() {
     const commands = new Set((t.components || []).map((c) => c.id));
     const valid = (n: Section["document"]): boolean =>
       !n ||
-      ((n.type !== "component" || commands.has(n.attrs?.component_id || "")) &&
+      ((!["component", "component_text"].includes(n.type) ||
+        commands.has(n.attrs?.component_id || "")) &&
         (n.content || []).every(valid));
     if (
       book.entries.some(
@@ -672,7 +690,7 @@ export function App() {
       : mode === "template"
         ? template?.workflow.includes(stage)
           ? stages[stage].title
-          : "Template studio"
+          : "Template"
         : mode === "project"
           ? "Project structure"
           : mode === "assets"
@@ -786,7 +804,7 @@ export function App() {
                 ],
                 [
                   "template",
-                  "Templates",
+                  "Template",
                   "Design & output sizes",
                   "Setups",
                   "◇",
@@ -1149,34 +1167,16 @@ export function App() {
                           <option value="text">Text only</option>
                         </select>
                       </div>
-                      {!!template.components?.length &&
-                        section.format === "structured" && (
-                          <label className="insert-component">
-                            Insert template command
-                            <select
-                              aria-label="Insert template command"
-                              value=""
-                              onChange={(e) => {
-                                const c = template.components?.find(
-                                  (c) => c.id === e.target.value,
-                                );
-                                if (c)
-                                  writer.current?.insertComponent(c.id, c.name);
-                              }}
-                            >
-                              <option value="">Choose…</option>
-                              {template.components.map((c) => (
-                                <option key={c.id} value={c.id}>
-                                  {c.name}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                        )}
                       {section.format === "structured" ? (
                         <WritingEditor
                           key={`${book.id}:${entry.id}:${section.id}`}
                           ref={writer}
+                          generalComponents={
+                            template.general_components ??
+                            defaultGeneralComponents()
+                          }
+                          components={template.components || []}
+                          onManageComponents={openComponents}
                           value={section.document!}
                           onChange={(document) => editSection({ document })}
                         />
@@ -1383,6 +1383,12 @@ export function App() {
                       >
                         Duplicate as new template
                       </button>
+                      <button
+                        className="button secondary"
+                        onClick={openComponents}
+                      >
+                        Manage components
+                      </button>
                     </div>
                     <FileVersions
                       template={template}
@@ -1394,6 +1400,12 @@ export function App() {
                       onChange={editTemplate}
                     />
                     <div hidden={!showNative}>
+                      {stage === "components" && (
+                        <ComponentLibrary
+                          template={template}
+                          onChange={editTemplate}
+                        />
+                      )}
                       {template.workflow.includes(stage) &&
                         stage === "languages" && (
                           <LanguagesPanel

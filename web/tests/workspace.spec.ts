@@ -58,7 +58,7 @@ test("Template stages publish commands and support several output sizes", async 
   page,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: /Templates/, exact: false }).click();
+  await page.getByRole("button", { name: /Template/, exact: false }).click();
   await page
     .getByLabel("Add template stage", { exact: true })
     .selectOption("formulas");
@@ -66,10 +66,11 @@ test("Template stages publish commands and support several output sizes", async 
   await page.getByLabel("formula name", { exact: true }).fill("Energy formula");
   await page.getByRole("button", { name: /Writing/, exact: false }).click();
   await page
-    .getByLabel("Insert template command", { exact: true })
-    .selectOption({ label: "Energy formula" });
+    .getByRole("group", { name: "Custom components", exact: true })
+    .getByRole("button", { name: "Energy formula", exact: true })
+    .click();
   await expect(page.locator(".doc-component")).toHaveText("Energy formula");
-  await page.getByRole("button", { name: /Templates/, exact: false }).click();
+  await page.getByRole("button", { name: /Template/, exact: false }).click();
   await page
     .getByRole("button", { name: /Page sizes Output profiles/ })
     .click();
@@ -103,7 +104,7 @@ test("Language entries have independent pages and exported folders", async ({
   page,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: /Templates/, exact: false }).click();
+  await page.getByRole("button", { name: /Template/, exact: false }).click();
   await page
     .getByRole("button", { name: /Languages Available writing entry points/ })
     .click();
@@ -206,7 +207,7 @@ test("Font attachments and a Persian language definition belong to the template"
   font.writeUInt32BE(28, 20);
   font.writeUInt32BE(4, 24);
   await page.goto("/");
-  await page.getByRole("button", { name: /Templates/, exact: false }).click();
+  await page.getByRole("button", { name: /Template/, exact: false }).click();
   await page
     .getByRole("button", { name: /Fonts Typography and emoji/ })
     .click();
@@ -261,7 +262,7 @@ test("Cover template preview is a separate design workspace", async ({
   page,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: /Templates/, exact: false }).click();
+  await page.getByRole("button", { name: /Template/, exact: false }).click();
   await page
     .getByRole("button", {
       name: /Cover design Cover defaults and presentation/,
@@ -312,7 +313,7 @@ test("Writing and template views fit a narrow viewport and RTL interface", async
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
-  await page.getByRole("button", { name: /Templates/, exact: false }).click();
+  await page.getByRole("button", { name: /Template/, exact: false }).click();
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
@@ -337,7 +338,7 @@ test("Workspace worlds, horizontal template stages and custom cover values persi
     name: "Workspace",
     exact: true,
   });
-  await worlds.getByRole("button", { name: /Templates/ }).click();
+  await worlds.getByRole("button", { name: /Template/ }).click();
   const workflow = page.getByLabel("Template workflow", { exact: true });
   const buttons = workflow
     .getByRole("navigation", { name: "Template stages" })
@@ -561,7 +562,7 @@ test("Writing language, tagged resource folders and conditional files share stab
   );
   expect(faResources.text).toContain("Sources/Folders/fa/figures");
   expect(enResources.text).not.toContain("Sources/Folders/fa");
-  await worlds.getByRole("button", { name: /Templates/ }).click();
+  await worlds.getByRole("button", { name: /Template/ }).click();
   await page
     .getByLabel("Add tag version to cover", { exact: true })
     .selectOption("language:fa");
@@ -619,7 +620,7 @@ test("Custom tag categories and AND file conditions select exact versions after 
     .click();
   await page
     .getByRole("navigation", { name: "Workspace", exact: true })
-    .getByRole("button", { name: /Templates/ })
+    .getByRole("button", { name: /Template/ })
     .click();
   await page
     .getByRole("button", { name: /Cover design Cover defaults/ })
@@ -723,7 +724,7 @@ test.describe("Theme preferences", () => {
       await page
         .locator("body")
         .evaluate((el) => getComputedStyle(el).backgroundColor),
-    ).toBe("rgb(18, 27, 22)");
+    ).toBe("rgb(19, 21, 26)");
     const toggle = page.getByRole("button", { name: "Dark mode", exact: true });
     await expect(toggle).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByRole("status").first()).toHaveText(
@@ -742,7 +743,7 @@ test.describe("Theme preferences", () => {
     await expect(root).toHaveAttribute("data-theme", "light");
     await page
       .getByRole("navigation", { name: "Workspace", exact: true })
-      .getByRole("button", { name: /Templates/ })
+      .getByRole("button", { name: /Template/ })
       .click();
     await page
       .getByRole("button", { name: /Cover design Cover defaults/ })
@@ -757,7 +758,7 @@ test.describe("Theme preferences", () => {
     await expect(source).toHaveText("% unsaved source before theme change");
     await expect(
       source.locator("xpath=ancestor::div[contains(@class,'cm-editor')]"),
-    ).toHaveCSS("background-color", "rgb(28, 39, 33)");
+    ).toHaveCSS("background-color", "rgb(32, 35, 41)");
     await source.press("Control+z");
     await expect(source).not.toContainText(
       "unsaved source before theme change",
@@ -797,4 +798,124 @@ test.describe("Theme preferences", () => {
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     expect(errors).toEqual([]);
   });
+});
+
+test("Template defines General and Custom controls and editable custom content survives reopening", async ({
+  page,
+}) => {
+  const id = await createTagFixture(page);
+  const worlds = page.getByRole("navigation", {
+    name: "Workspace",
+    exact: true,
+  });
+  await worlds.getByRole("button", { name: /Template/ }).click();
+  await page
+    .getByRole("button", { name: "Manage components", exact: true })
+    .click();
+  await page
+    .getByLabel("General component name bold", { exact: true })
+    .fill("Emphasis");
+  await page.getByLabel("Show italic in Writing", { exact: true }).uncheck();
+  for (let i = 0; i < 3; i++)
+    await page
+      .getByLabel("Move general component bold up", { exact: true })
+      .click();
+  await page.getByText("bold · Output definition", { exact: true }).click();
+  await page
+    .getByRole("textbox", { name: "General definition bold", exact: true })
+    .fill("\\underbar{#1}");
+  await page.getByRole("button", { name: "Add text", exact: true }).click();
+  await page.getByLabel("text name", { exact: true }).fill("Callout");
+  await page
+    .getByRole("textbox", { name: "text definition", exact: true })
+    .fill("\\startframedtext #1\\stopframedtext");
+  await worlds.getByRole("button", { name: /Writing/ }).click();
+  const general = page.getByRole("group", {
+    name: "General components",
+    exact: true,
+  });
+  await expect(general.getByRole("button").first()).toHaveText("Emphasis");
+  await expect(
+    general.getByRole("button", { name: "Italic", exact: true }),
+  ).toHaveCount(0);
+  const writer = page.getByRole("textbox", {
+    name: "Book content",
+    exact: true,
+  });
+  await writer.fill("A 50% phrase");
+  await writer.press("Control+a");
+  await general.getByRole("button", { name: "Emphasis", exact: true }).click();
+  await expect(writer.locator("strong")).toHaveText("A 50% phrase");
+  await writer.press("Control+a");
+  await page
+    .getByRole("group", { name: "Custom components", exact: true })
+    .getByRole("button", { name: "Callout", exact: true })
+    .click();
+  await expect(page.locator(".component-body strong")).toHaveText(
+    "A 50% phrase",
+  );
+  await page.locator(".component-body").fill("Edited & portable callout");
+  await save(page);
+  const response = await page.request.get(`/api/project/${id}`);
+  expect(response.ok(), await response.text()).toBeTruthy();
+  const files = await response.json();
+  expect(
+    files.find((f: { path: string }) => f.path === "Setups/general.tex").text,
+  ).toContain("\\underbar{#1}");
+  const pageFile = files.find(
+    (f: { path: string }) =>
+      /Languages\/en\/Sections\/.+\.tex/.test(f.path) &&
+      f.path !== "Languages/en/Sections/cover.tex",
+  );
+  expect(pageFile.text).toContain(
+    "Edited \\letterampersand{} portable callout",
+  );
+  expect(pageFile.text).not.toContain("startframedtext");
+  await page.reload();
+  await page.getByLabel("Current book", { exact: true }).selectOption(id);
+  await expect(page.locator(".component-body")).toHaveText(
+    "Edited & portable callout",
+  );
+  await expect(general.getByRole("button").first()).toHaveText("Emphasis");
+});
+
+test("Neutral themes keep readable text contrast without green surfaces", async ({
+  page,
+}) => {
+  await page.goto("/");
+  for (const theme of ["light", "dark"]) {
+    if ((await page.locator("html").getAttribute("data-theme")) !== theme)
+      await page
+        .getByRole("button", { name: "Dark mode", exact: true })
+        .click();
+    const values = await page.evaluate(() => {
+      const rgb = (s: string) =>
+        s
+          .match(/[\d.]+/g)!
+          .slice(0, 3)
+          .map(Number);
+      const luminance = (c: number[]) =>
+        c
+          .map((v) => {
+            v /= 255;
+            return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+          })
+          .reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+      const body = getComputedStyle(document.body);
+      const a = luminance(rgb(body.color)),
+        b = luminance(rgb(body.backgroundColor));
+      const panel = getComputedStyle(document.querySelector(".editor-panel")!);
+      const p = luminance(rgb(panel.backgroundColor));
+      return {
+        background: rgb(body.backgroundColor),
+        bodyContrast: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05),
+        panelContrast: (Math.max(a, p) + 0.05) / (Math.min(a, p) + 0.05),
+      };
+    });
+    expect(
+      Math.max(...values.background) - Math.min(...values.background),
+    ).toBeLessThan(10);
+    expect(values.bodyContrast).toBeGreaterThan(7);
+    expect(values.panelContrast).toBeGreaterThan(7);
+  }
 });

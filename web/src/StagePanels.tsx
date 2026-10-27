@@ -361,11 +361,15 @@ export function ComponentsPanel({
     symbol: "Symbols",
     formula: "Formulas",
     metapost: "MetaPost figures",
+    command: "Custom commands",
+    text: "Text components",
   };
   const defaults = {
     symbol: "\\blackrule[width=1em,height=1em]",
     formula: "E = mc^2",
     metapost: "draw fullcircle scaled 2cm withcolor blue;",
+    command: "\\framed{A reusable block}",
+    text: "\\startframedtext #1\\stopframedtext",
   };
   function update(id: string, patch: Partial<Component>) {
     onChange(components.map((c) => (c.id === id ? { ...c, ...patch } : c)));
@@ -410,6 +414,21 @@ export function ComponentsPanel({
                 onChange={(e) => update(c.id, { name: e.target.value })}
               />
             </label>
+            <label className="checkbox-label">
+              <input
+                type="checkbox"
+                aria-label={`Show custom component ${c.name}`}
+                checked={!c.hidden}
+                onChange={(e) => update(c.id, { hidden: !e.target.checked })}
+              />
+              Show in Writing
+            </label>
+            {kind === "text" && (
+              <p className="helper">
+                Use #1 for the author's editable text. The definition stays in
+                Template; text and formatting stay in the page.
+              </p>
+            )}
             <SourceEditor
               label={`${kind} definition`}
               value={c.source}

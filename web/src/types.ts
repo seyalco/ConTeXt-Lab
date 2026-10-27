@@ -45,7 +45,8 @@ export type Step =
   | "symbols"
   | "formulas"
   | "metapost"
-  | "languages";
+  | "languages"
+  | "components";
 export interface Entry {
   id: string;
   name: string;
@@ -87,10 +88,27 @@ export interface OutputProfile {
   height_mm?: number;
   layout: string;
 }
-export interface Component {
+export type GeneralAction =
+  | "paragraph"
+  | "chapter"
+  | "section"
+  | "subsection"
+  | "bold"
+  | "italic"
+  | "quote"
+  | "code";
+export interface GeneralComponent {
   id: string;
   name: string;
-  kind: "symbol" | "formula" | "metapost";
+  action: GeneralAction;
+  source: string;
+  enabled: boolean;
+}
+export interface Component {
+  hidden?: boolean;
+  id: string;
+  name: string;
+  kind: "symbol" | "formula" | "metapost" | "command" | "text";
   source: string;
 }
 export interface Tag {
@@ -122,6 +140,7 @@ export interface AssetFolder {
   language_id?: string;
 }
 export interface Template {
+  general_components?: GeneralComponent[] | null;
   tag_categories?: TagCategory[];
   file_variants?: Record<string, FileVariant[]>;
   files?: TemplateFile[];
@@ -199,4 +218,5 @@ export const defaultWorkflow = (): Step[] => [
   "layout",
   "fonts",
   "cover",
+  "components",
 ];

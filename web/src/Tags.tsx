@@ -12,6 +12,7 @@ export const stageFile: Record<Step, string> = {
   formulas: "formulas",
   metapost: "metapost",
   languages: "direction",
+  components: "components",
 };
 export const tagCategories = (t: Template) => [
   {

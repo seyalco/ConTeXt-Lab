@@ -55,7 +55,15 @@ type OutputProfile struct {
 	WidthMM   int    `json:"width_mm,omitempty"`
 	HeightMM  int    `json:"height_mm,omitempty"`
 }
+type GeneralComponent struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Action  string `json:"action"`
+	Source  string `json:"source"`
+	Enabled bool   `json:"enabled"`
+}
 type Component struct {
+	Hidden bool   `json:"hidden,omitempty"`
 	ID     string `json:"id"`
 	Name   string `json:"name"`
 	Kind   string `json:"kind"`
@@ -100,23 +108,24 @@ type AssetFolder struct {
 	Tags       []string `json:"tags,omitempty"`
 }
 type Template struct {
-	TagCategories  []TagCategory            `json:"tag_categories,omitempty"`
-	FileVariants   map[string][]FileVariant `json:"file_variants,omitempty"`
-	Files          []TemplateFile           `json:"files,omitempty"`
-	Folders        []AssetFolder            `json:"folders,omitempty"`
-	AssetFolders   map[string]string        `json:"asset_folders,omitempty"`
-	ID             string                   `json:"id"`
-	Name           string                   `json:"name"`
-	Setup          string                   `json:"setup,omitempty"`
-	Setups         SetupFiles               `json:"setups"`
-	Outputs        []OutputProfile          `json:"outputs"`
-	Components     []Component              `json:"components,omitempty"`
-	Assets         []string                 `json:"assets,omitempty"`
-	Images         []string                 `json:"images,omitempty"`
-	Workflow       []string                 `json:"workflow"`
-	Languages      []LanguageProfile        `json:"languages"`
-	AuthorDefaults Author                   `json:"author_defaults"`
-	CoverDefaults  Cover                    `json:"cover_defaults"`
+	GeneralComponents []GeneralComponent       `json:"general_components"`
+	TagCategories     []TagCategory            `json:"tag_categories,omitempty"`
+	FileVariants      map[string][]FileVariant `json:"file_variants,omitempty"`
+	Files             []TemplateFile           `json:"files,omitempty"`
+	Folders           []AssetFolder            `json:"folders,omitempty"`
+	AssetFolders      map[string]string        `json:"asset_folders,omitempty"`
+	ID                string                   `json:"id"`
+	Name              string                   `json:"name"`
+	Setup             string                   `json:"setup,omitempty"`
+	Setups            SetupFiles               `json:"setups"`
+	Outputs           []OutputProfile          `json:"outputs"`
+	Components        []Component              `json:"components,omitempty"`
+	Assets            []string                 `json:"assets,omitempty"`
+	Images            []string                 `json:"images,omitempty"`
+	Workflow          []string                 `json:"workflow"`
+	Languages         []LanguageProfile        `json:"languages"`
+	AuthorDefaults    Author                   `json:"author_defaults"`
+	CoverDefaults     Cover                    `json:"cover_defaults"`
 }
 type Skill struct {
 	ID           string `json:"id"`
@@ -302,11 +311,14 @@ func (w Workspace) Validate() error {
 			}
 		}
 		componentIDs := map[string]bool{}
+		if err := validateGeneralComponents(t.GeneralComponents); err != nil {
+			return err
+		}
 		if len(t.Components) > 200 {
 			return errors.New("too many template components")
 		}
 		for _, c := range t.Components {
-			if !ValidID(c.ID) || componentIDs[c.ID] || strings.TrimSpace(c.Name) == "" || (c.Kind != "symbol" && c.Kind != "formula" && c.Kind != "metapost") {
+			if !ValidID(c.ID) || componentIDs[c.ID] || strings.TrimSpace(c.Name) == "" || len(c.Name) > 200 || len(c.Source) > 256*1024 || (c.Kind != "symbol" && c.Kind != "formula" && c.Kind != "metapost" && c.Kind != "command" && c.Kind != "text") {
 				return errors.New("invalid template component")
 			}
 			componentIDs[c.ID] = true
@@ -440,6 +452,9 @@ func (w Workspace) Validate() error {
 					if err := validateNode(*section.Document, "", 0, &count); err != nil {
 						return err
 					}
+					if err := validateComponentKinds(section.Document, selected.Components); err != nil {
+						return err
+					}
 					if err := validateComponents(section.Document, componentIDs); err != nil {
 						return err
 					}
@@ -467,7 +482,7 @@ func validateNode(n Node, parent string, depth int, count *int) error {
 	if depth > 64 || *count > 10000 {
 		return errors.New("document is too complex")
 	}
-	inline := parent == "paragraph" || parent == "heading" || parent == "code_block"
+	inline := parent == "paragraph" || parent == "heading" || parent == "code_block" || parent == "component_text"
 	switch n.Type {
 	case "doc":
 		if parent != "" || len(n.Content) == 0 {
@@ -481,8 +496,8 @@ func validateNode(n Node, parent string, depth int, count *int) error {
 		if !inline || parent == "code_block" || n.Attrs == nil || !ValidID(n.Attrs.ReferenceID) || len(n.Content) > 0 {
 			return errors.New("invalid citation")
 		}
-	case "component":
-		if (parent != "doc" && parent != "blockquote") || n.Attrs == nil || !ValidID(n.Attrs.ComponentID) || len(n.Content) > 0 || len(n.Attrs.Label) > 200 {
+	case "component", "component_text":
+		if (parent != "doc" && parent != "blockquote") || n.Attrs == nil || !ValidID(n.Attrs.ComponentID) || (n.Type == "component" && len(n.Content) > 0) || len(n.Attrs.Label) > 200 {
 			return errors.New("invalid component node")
 		}
 	case "figure":
@@ -574,24 +589,27 @@ func nodeTeX(n Node, refs map[string]Reference) string {
 		for _, m := range n.Marks {
 			switch m.Type {
 			case "strong":
-				text = `{\bf ` + text + `}`
+				text = `\LabBold{` + text + `}`
 			case "em":
-				text = `{\em ` + text + `}`
+				text = `\LabItalic{` + text + `}`
 			case "code":
-				text = `{\tt ` + text + `}`
+				text = `\LabCode{` + text + `}`
 			}
 		}
 		return text
 	case "doc":
 		return text
 	case "paragraph":
-		return text + "\n\n"
+		return "\\LabParagraph{" + text + "}\n\n"
 	case "heading":
 		commands := []string{"chapter", "section", "subsection", "subsubsection", "subject", "subsubject"}
 		command := commands[n.Attrs.Level-1]
+		if n.Attrs.Level <= 3 {
+			command = []string{"LabChapter", "LabSection", "LabSubsection"}[n.Attrs.Level-1]
+		}
 		return "\\" + command + "{" + text + "}\n\n"
 	case "blockquote":
-		return "\\startnarrower\n" + text + "\\stopnarrower\n\n"
+		return "\\LabQuote{" + text + "}\n\n"
 	case "citation":
 		r := refs[n.Attrs.ReferenceID]
 		text := r.Author
@@ -606,6 +624,8 @@ func nodeTeX(n Node, refs map[string]Reference) string {
 			text += ". " + r.URL
 		}
 		return "\\footnote{" + EscapeTeX(text) + "}"
+	case "component_text":
+		return "\\getvalue{lab:component:" + n.Attrs.ComponentID + "}{" + text + "}\n\n"
 	case "component":
 		return "\\getvalue{lab:component:" + n.Attrs.ComponentID + "}\n\n"
 	case "figure":
@@ -631,7 +651,11 @@ func SectionContent(section Section, refs []Reference) string {
 		content = nodeTeX(*section.Document, byID)
 	}
 	if section.Kind == "chapter" || section.Kind == "section" {
-		content = "\\" + section.Kind + "{" + EscapeTeX(section.Title) + "}\n\n" + content
+		command := "LabChapter"
+		if section.Kind == "section" {
+			command = "LabSection"
+		}
+		content = "\\" + command + "{" + EscapeTeX(section.Title) + "}\n\n" + content
 	}
 	return content
 }
@@ -667,9 +691,11 @@ func BookFigureIDs(b Book) []string {
 func Source(b Book, t Template) string { return StandardProject(b, t, "book").Main }
 
 var languageCode = regexp.MustCompile(`^[a-zA-Z-]{2,32}$`)
-var WorkflowSteps = map[string]bool{"author": true, "cover": true, "references": true, "media": true, "fonts": true, "layout": true, "languages": true, "symbols": true, "formulas": true, "metapost": true}
+var WorkflowSteps = map[string]bool{"author": true, "cover": true, "references": true, "media": true, "fonts": true, "layout": true, "languages": true, "symbols": true, "formulas": true, "metapost": true, "components": true}
 
-func DefaultWorkflow() []string { return []string{"languages", "layout", "fonts", "cover"} }
+func DefaultWorkflow() []string {
+	return []string{"languages", "layout", "fonts", "cover", "components"}
+}
 func validateWorkflow(steps []string) error {
 	if len(steps) > len(WorkflowSteps) {
 		return errors.New("too many template steps")
@@ -687,7 +713,7 @@ func validateComponents(n *Node, ids map[string]bool) error {
 	if n == nil {
 		return nil
 	}
-	if n.Type == "component" && (n.Attrs == nil || !ids[n.Attrs.ComponentID]) {
+	if (n.Type == "component" || n.Type == "component_text") && (n.Attrs == nil || !ids[n.Attrs.ComponentID]) {
 		return errors.New("document references a missing template component")
 	}
 	for _, child := range n.Content {

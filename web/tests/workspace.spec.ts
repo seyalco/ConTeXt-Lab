@@ -686,3 +686,115 @@ test("Custom tag categories and AND file conditions select exact versions after 
     ),
   ).toBeTruthy();
 });
+
+test.describe("Theme preferences", () => {
+  test.use({ colorScheme: "dark" });
+  test("Applies the system palette before the app module runs under the existing CSP", async ({
+    page,
+  }) => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/assets/index-*.js", async (route) => {
+      await gate;
+      await route.continue();
+    });
+    try {
+      await page.goto("/", { waitUntil: "commit" });
+      await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+      expect(
+        await page.locator("#root").evaluate((el) => el.childElementCount),
+      ).toBe(0);
+    } finally {
+      release();
+    }
+    await expect(
+      page.getByRole("button", { name: "Dark mode", exact: true }),
+    ).toBeVisible();
+  });
+  test("System theme, saved preference and editor history survive theme changes", async ({
+    page,
+  }) => {
+    const id = await createTagFixture(page);
+    const root = page.locator("html");
+    await expect(root).toHaveAttribute("data-theme", "dark");
+    expect(
+      await page
+        .locator("body")
+        .evaluate((el) => getComputedStyle(el).backgroundColor),
+    ).toBe("rgb(18, 27, 22)");
+    const toggle = page.getByRole("button", { name: "Dark mode", exact: true });
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("status").first()).toHaveText(
+      "All changes saved",
+    );
+    await toggle.click();
+    await expect(root).toHaveAttribute("data-theme", "light");
+    await expect(page.getByRole("status").first()).toHaveText(
+      "All changes saved",
+    );
+    await page.reload();
+    await page.getByLabel("Current book", { exact: true }).selectOption(id);
+    await expect(root).toHaveAttribute("data-theme", "light");
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expect(root).toHaveAttribute("data-theme", "light");
+    await page
+      .getByRole("navigation", { name: "Workspace", exact: true })
+      .getByRole("button", { name: /Templates/ })
+      .click();
+    await page
+      .getByRole("button", { name: /Cover design Cover defaults/ })
+      .click();
+    const source = page.getByRole("textbox", {
+      name: "Cover design source",
+      exact: true,
+    });
+    await source.fill("% unsaved source before theme change");
+    await toggle.click();
+    await expect(root).toHaveAttribute("data-theme", "dark");
+    await expect(source).toHaveText("% unsaved source before theme change");
+    await expect(
+      source.locator("xpath=ancestor::div[contains(@class,'cm-editor')]"),
+    ).toHaveCSS("background-color", "rgb(28, 39, 33)");
+    await source.press("Control+z");
+    await expect(source).not.toContainText(
+      "unsaved source before theme change",
+    );
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBeTruthy();
+  });
+  test("Follows live system changes and works when theme storage is unavailable", async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.addInitScript(() => {
+      Object.defineProperty(Storage.prototype, "getItem", {
+        value() {
+          throw new Error("Storage disabled");
+        },
+      });
+      Object.defineProperty(Storage.prototype, "setItem", {
+        value() {
+          throw new Error("Storage disabled");
+        },
+      });
+    });
+    await page.goto("/");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await page.getByRole("button", { name: "Dark mode", exact: true }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    expect(errors).toEqual([]);
+  });
+});

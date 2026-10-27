@@ -1,6 +1,6 @@
 import { messages as m } from "./messages";
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
-import { EditorState as CodeState } from "@codemirror/state";
+import { Compartment, EditorState as CodeState } from "@codemirror/state";
 import { EditorView as CodeView } from "@codemirror/view";
 import { basicSetup } from "codemirror";
 import { EditorState, TextSelection, type Command } from "prosemirror-state";
@@ -83,12 +83,19 @@ export const SourceEditor = forwardRef<
   changed.current = onChange;
   useEffect(() => {
     if (!host.current) return;
+    const palette = new Compartment();
+    const currentPalette = () =>
+      CodeView.theme(
+        {},
+        { dark: document.documentElement.dataset.theme === "dark" },
+      );
     const editor = new CodeView({
       parent: host.current,
       state: CodeState.create({
         doc: value,
         extensions: [
           basicSetup,
+          palette.of(currentPalette()),
           CodeView.lineWrapping,
           CodeState.readOnly.of(readOnly),
           CodeView.editable.of(!readOnly),
@@ -101,7 +108,15 @@ export const SourceEditor = forwardRef<
       }),
     });
     view.current = editor;
+    const observer = new MutationObserver(() =>
+      editor.dispatch({ effects: palette.reconfigure(currentPalette()) }),
+    );
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme"],
+    });
     return () => {
+      observer.disconnect();
       editor.destroy();
       view.current = null;
     };

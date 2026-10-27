@@ -22,6 +22,8 @@ Other implemented features include uploaded PNG/JPEG figures, TTF/OTF font attac
 
 This is a local, single-user preview. AI providers, an in-app MCP client/server, image generation, full publication bibliography styles, automatic external-project imports, template version upgrades, and authenticated LAN/VPS hosting remain unimplemented. Skills are editable instructions; they do not imply a connected AI runtime.
 
+The moon/sun button in the header switches between light and dark appearance. The first visit follows the system theme; an explicit choice is kept in this browser and synchronized across tabs. If browser storage is unavailable, toggling still works for the current session. Code editors update their palette without resetting unsaved content or undo history.
+
 ## Build and run
 
 Requirements: **Go 1.23+**, **Node.js 22.12+** and npm.

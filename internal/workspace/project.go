@@ -249,7 +249,8 @@ func StandardProject(b Book, t Template, target string) Project {
 		SelectedEntry  string          `json:"selected_entry"`
 		Outputs        []OutputProfile `json:"outputs"`
 		Entries        []Entry         `json:"entries"`
-	}{"context-lab", 1, b.ID, b.Title, t.ID, target, b.OutputID, b.EntryID, t.Outputs, manifestEntries}, "", "  ")
+		WritingLevels  []WritingLevel  `json:"writing_levels,omitempty"`
+	}{"context-lab", 1, b.ID, b.Title, t.ID, target, b.OutputID, b.EntryID, t.Outputs, manifestEntries, b.WritingLevels}, "", "  ")
 	folders, _ := json.MarshalIndent(struct {
 		Folders []AssetFolder     `json:"folders"`
 		Assets  map[string]string `json:"assets"`

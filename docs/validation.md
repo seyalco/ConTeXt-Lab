@@ -15,3 +15,28 @@ Exact Go-generated project files were reconstructed inside the offline MCP job w
 The Persian test used the actual `persianPreset` output, canonical font resource paths and structured text exported by Go. Test fonts were supplied only to the isolated job, not bundled in the repository. This is representative coverage, not a guarantee for every font/emoji or every AdvancedKit source tree. Temporary download URLs are not persisted here.
 
 Local rootless Podman compilation, authenticated network hosting and in-app AI/MCP execution remain unverified or unimplemented as described in README.
+
+
+## Workspace navigation redesign
+
+The production frontend build, Go race tests and vet, and nine browser workflows passed for the workspace redesign on 2026-10-27. Tests cover the three left-navigation workspaces, horizontal template stages, independent language and output-size tabs, resource insertion returning to Writing, custom cover defaults and per-language persistence, and narrow/RTL layouts. Go tests verify escaped custom values, inherited defaults, independent entry exports, template-only preview defaults and rejection of unsafe field keys.
+
+The exact generated nested cover project, including custom institution/link fields and a proportional layout, compiled with the remote LMTX engine and its one-page PDF was rendered and visually inspected. This does not verify local Podman provisioning or a visual drag-and-drop cover designer; cover layout is still edited as ConTeXt source. Assets supports the existing raster/font/reference types, not arbitrary external files.
+
+## General conditional tags and resource folders
+
+Production frontend build, Go race tests/vet and eleven browser workflows passed on 2026-10-27. The added browser flows create a Persian writing entry directly, preserve independent text, bind a nested `fa/figures` folder to the language tag, upload into that folder, inspect exported paths and active-only search paths, define cover versions, create an Edition category, combine edition/output conditions on a custom file, rename a tag without breaking bindings, and check a narrow viewport.
+
+Go tests cover fallback, exclusive file selection, explicit empty versions, AND specificity, ambiguous matches, unknown/conflicting tags, inherited folder conditions, cycles/traversal, resource relocation in builds and ZIPs, edition-specific PDF retention, and blocking the runner on an active conflict while permitting builds with conflicts in inactive outputs.
+
+Exact generated English and Persian-tagged projects were compiled through remote LMTX. The English reading wrapper rendered READING COVER; the Persian/reading/teacher wrapper rendered FA TEACHER READING and the foldered image. Both used the conditional Teacher edition custom file and preserved escaped cover fields. PDFs were rendered and inspected; the 2:1 test image retained approximately 1.994:1 after changing the cover figure option to `factor=fit`. This check validates condition selection and organized resource resolution, not new Persian font/shaping coverage or local Podman provisioning. The remote engine still reports its graphics bad-name statistic despite successfully rendering the single supplied image; no warning-free claim is made.
+
+## Light and dark appearance
+
+The theme bootstrap is a blocking same-origin public script compatible with the existing script-src CSP; no inline-script exception was added. Theme changes reconfigure the CodeMirror theme compartment instead of remounting its editor. The frontend build, Go race tests/vet and all fourteen browser scenarios were validated on 2026-10-27; desktop, mobile and code-editor dark palettes were visually inspected. Browser coverage checks pre-app initialization with the main module held, system updates, persistent explicit selection, blocked localStorage, unchanged workspace save state, editor content/undo preservation and mobile width. Generated ConTeXt sources and document compilation are outside this interface-only change.
+
+## Neutral palettes and template-driven writing components
+
+On 2026-10-27 the production build, Go race tests/vet and sixteen browser scenarios passed. The added component workflow renames/reorders a general control, hides another, changes its ConTeXt definition, creates a custom editable block, wraps selected formatted text, edits the block body, checks exported escaping/separation, and reopens it. Theme checks verify neutral canvas RGB spread and body/editor contrast above 7:1 in both palettes.
+
+Go coverage verifies stable symbolic bindings, separate general/custom setup definitions, hidden runtime definitions, explicit empty-vs-legacy toolbar configuration, allowed actions and atomic/text component type matching. The exact generated project compiled through remote ConTeXt LMTX; its one-page PDF was rendered and inspected for a template-defined chapter command, customized emphasis, a two-paragraph quote, escaped editable text/inline formatting inside a framed component, and a static custom command. Local Podman provisioning remains unverified.

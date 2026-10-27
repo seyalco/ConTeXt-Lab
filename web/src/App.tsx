@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { ComponentLibrary } from "./ComponentLibrary";
+import { defaultGeneralComponents } from "./generalComponents";
+import { useTheme } from "./useTheme";
 import { json, payload, request } from "./api";
 import {
   SourceEditor,
@@ -6,6 +9,15 @@ import {
   type WritingHandle,
   type SourceHandle,
 } from "./editors";
+import {
+  ActiveTags,
+  TagManager,
+  StageTags,
+  FileVersions,
+  stageFile,
+  type FileSelection,
+} from "./Tags";
+import { AssetFolders } from "./AssetFolders";
 import { FontsPanel } from "./FontsPanel";
 import { MediaPanel } from "./MediaPanel";
 import { ReferencesPanel } from "./ReferencesPanel";
@@ -34,6 +46,10 @@ import {
   type Skill,
 } from "./types";
 const stages: Record<Step, { title: string; description: string }> = {
+  components: {
+    title: "Components",
+    description: "General and custom building blocks",
+  },
   author: { title: "Author fields", description: "Defaults for book metadata" },
   cover: {
     title: "Cover design",
@@ -54,8 +70,8 @@ const stages: Record<Step, { title: string; description: string }> = {
   formulas: { title: "Formulas", description: "Reusable mathematical blocks" },
   metapost: { title: "MetaPost figures", description: "Reusable drawings" },
 };
-type Mode = "writing" | "template" | "project" | "skills";
-type WritingTab = "pages" | "references" | "media" | "details";
+type Mode = "writing" | "template" | "project" | "skills" | "assets";
+type WritingTab = "pages" | "references" | "media" | "details" | "fonts";
 const uid = () => crypto.randomUUID();
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const emptyCover = () => ({
@@ -66,7 +82,19 @@ const emptyCover = () => ({
   date: "",
 });
 export function App() {
+  const { theme, toggleTheme } = useTheme();
   const [toast, setToast] = useState("");
+  const [folderID, setFolderID] = useState("*");
+  const [stageSelections, setStageSelections] = useState<
+    Record<string, FileSelection>
+  >({});
+  const [showTagManager, setShowTagManager] = useState(false);
+  const [newLanguage, setNewLanguage] = useState(false);
+  const [languageName, setLanguageName] = useState("");
+  const [languageCode, setLanguageCode] = useState("");
+  const [languageDirection, setLanguageDirection] = useState<"ltr" | "rtl">(
+    "ltr",
+  );
   const ws = useWorkspace(setToast);
   const [mode, setMode] = useState<Mode>("writing");
   const [tab, setTab] = useState<WritingTab>("pages");
@@ -91,14 +119,37 @@ export function App() {
   const section =
     entry?.sections.find((s) => s.id === sectionID) || entry?.sections[0];
   const template = ws.value?.templates.find((t) => t.id === book?.template_id);
+  const fileSelection = stageSelections[stage] || {
+    file: stageFile[stage],
+    version: "",
+  };
+  const nativeFile = fileSelection.file === stageFile[stage];
+  const showNative =
+    nativeFile &&
+    !template?.file_variants?.[stageFile[stage]]?.some(
+      (v) => v.id === fileSelection.version,
+    );
+  const folderAssets = assets.filter(
+    (a) =>
+      folderID === "*" || (template?.asset_folders?.[a.id] || "") === folderID,
+  );
+  useEffect(() => {
+    setStageSelections({});
+    setFolderID("*");
+  }, [template?.id]);
   const target =
     mode === "template" && stage === "cover"
       ? "template-cover"
       : mode === "writing" && tab === "details"
         ? "cover"
         : "book";
+  const tagsKey = JSON.stringify(
+    Object.fromEntries(
+      Object.entries(book?.tags || {}).sort(([a], [b]) => a.localeCompare(b)),
+    ),
+  );
   const key = book
-    ? `${book.id}:${book.entry_id}:${book.output_id}:${target}`
+    ? `${book.id}:${book.entry_id}:${book.output_id}:${tagsKey}:${target}`
     : "";
   const result = results[key];
   useEffect(() => {
@@ -158,7 +209,7 @@ export function App() {
   function chooseEntry(id: string) {
     editBook({ entry_id: id });
     setSectionID("");
-    setTab("pages");
+    setTab(mode === "assets" ? "media" : "pages");
   }
   function newBook() {
     if (!template) return;
@@ -235,7 +286,69 @@ export function App() {
       entry_id: l.id,
     });
     setSectionID(page);
+    setTab(mode === "assets" ? "media" : "pages");
+  }
+  function createWritingLanguage() {
+    if (!book || !template) return;
+    const code = languageCode.trim();
+    if (!/^[a-zA-Z-]{2,32}$/.test(code) || !languageName.trim()) {
+      setToast("Enter a language name and a code such as fa or en.");
+      return;
+    }
+    if (
+      template.languages.some(
+        (l) => l.code.toLowerCase() === code.toLowerCase(),
+      )
+    ) {
+      setToast(
+        "This language already exists. Select it from Writing language.",
+      );
+      return;
+    }
+    let id = code;
+    while (template.languages.some((l) => l.id === id))
+      id = code + "-" + uid().slice(0, 6);
+    const page = uid();
+    const language = {
+      id,
+      name: languageName.trim(),
+      code,
+      direction: languageDirection,
+      typography: "",
+    };
+    const added: Entry = {
+      id,
+      name: language.name,
+      language_id: id,
+      sections: [
+        {
+          id: page,
+          title: "Opening page",
+          kind: "chapter",
+          format: "structured",
+          document: emptyDocument(),
+        },
+      ],
+      cover: structuredClone(template.cover_defaults || emptyCover()),
+    };
+    ws.change((w) => ({
+      ...w,
+      templates: w.templates.map((t) =>
+        t.id === template.id
+          ? { ...t, languages: [...t.languages, language] }
+          : t,
+      ),
+      books: w.books.map((b) =>
+        b.id === book.id
+          ? { ...b, entries: [...b.entries, added], entry_id: id }
+          : b,
+      ),
+    }));
+    setSectionID(page);
     setTab("pages");
+    setNewLanguage(false);
+    setLanguageName("");
+    setLanguageCode("");
   }
   function addPage() {
     if (!entry) return;
@@ -271,6 +384,17 @@ export function App() {
     [workflow[index], workflow[next]] = [workflow[next], workflow[index]];
     editTemplate({ workflow });
   }
+  function openComponents() {
+    if (!template) return;
+    setMode("template");
+    setStage("components");
+    setStageSelections((old) => ({
+      ...old,
+      components: { file: "components", version: "" },
+    }));
+    if (!template.workflow.includes("components"))
+      editTemplate({ workflow: [...template.workflow, "components"] });
+  }
   function hideStage(s: Step) {
     if (template)
       editTemplate({ workflow: template.workflow.filter((x) => x !== s) });
@@ -282,6 +406,10 @@ export function App() {
     form.append("file", file);
     const a = await json<Asset>("/api/assets", { method: "POST", body: form });
     setAssets((old) => [...old, a]);
+    if (mode === "assets" && folderID && folderID !== "*")
+      editTemplate({
+        asset_folders: { ...template?.asset_folders, [a.id]: folderID },
+      });
   }
   function duplicateTemplate() {
     if (!template || !book) return;
@@ -305,7 +433,8 @@ export function App() {
     const commands = new Set((t.components || []).map((c) => c.id));
     const valid = (n: Section["document"]): boolean =>
       !n ||
-      ((n.type !== "component" || commands.has(n.attrs?.component_id || "")) &&
+      ((!["component", "component_text"].includes(n.type) ||
+        commands.has(n.attrs?.component_id || "")) &&
         (n.content || []).every(valid));
     if (
       book.entries.some(
@@ -319,7 +448,7 @@ export function App() {
       );
       return;
     }
-    editBook({ template_id: id, output_id: t.outputs[0].id });
+    editBook({ template_id: id, output_id: t.outputs[0].id, tags: {} });
   }
   function newPersian(main: string, emoji: string) {
     if (!template || !book) return;
@@ -356,6 +485,7 @@ export function App() {
     }));
   }
   function insertFigure(a: Asset, caption: string, width: number) {
+    setMode("writing");
     setTab("pages");
     requestAnimationFrame(() => {
       if (section?.format === "structured")
@@ -389,6 +519,7 @@ export function App() {
       setToast("Select a structured page for citation insertion.");
       return;
     }
+    setMode("writing");
     setTab("pages");
     requestAnimationFrame(() => writer.current?.insertCitation(id));
   }
@@ -475,13 +606,13 @@ export function App() {
   }
   useEffect(() => {
     if (mode === "project") void refreshFiles();
-  }, [mode, book?.id, book?.entry_id, book?.output_id]);
+  }, [mode, book?.id, book?.entry_id, book?.output_id, tagsKey]);
   useEffect(() => {
     if (!book) return;
     let active = true;
     for (const t of ["book", "cover", "template-cover"]) {
-      const k = `${book.id}:${book.entry_id}:${book.output_id}:${t}`,
-        url = `/api/pdf/${book.id}?target=${t}&output_id=${book.output_id}&entry_id=${book.entry_id}`;
+      const k = `${book.id}:${book.entry_id}:${book.output_id}:${tagsKey}:${t}`,
+        url = `/api/pdf/${book.id}?target=${t}&output_id=${book.output_id}&entry_id=${book.entry_id}&tags=${encodeURIComponent(tagsKey)}`;
       void fetch(url, { method: "HEAD" })
         .then((r) => {
           if (active && r.ok)
@@ -501,7 +632,7 @@ export function App() {
     return () => {
       active = false;
     };
-  }, [book?.id, book?.entry_id, book?.output_id]);
+  }, [book?.id, book?.entry_id, book?.output_id, tagsKey]);
   function editSkill(id: string, patch: Partial<Skill>) {
     ws.change((w) => ({
       ...w,
@@ -559,31 +690,39 @@ export function App() {
       : mode === "template"
         ? template?.workflow.includes(stage)
           ? stages[stage].title
-          : "Template studio"
+          : "Template"
         : mode === "project"
           ? "Project structure"
-          : "Skills";
+          : mode === "assets"
+            ? "Assets library"
+            : "Instructions";
   return (
     <>
       <header className="topbar">
         <a className="brand" href="/">
           <span className="brand-mark">C</span>ConTeXt Lab
         </a>
-        <div className="mode-switch">
-          <button
-            className={mode === "writing" ? "active" : ""}
-            onClick={() => setMode("writing")}
-          >
-            Writing
-          </button>
-          <button
-            className={mode === "template" ? "active" : ""}
-            onClick={() => setMode("template")}
-          >
-            Template Studio
-          </button>
-        </div>
         <div className="top-actions">
+          <button
+            className="button secondary theme-toggle"
+            aria-label="Dark mode"
+            aria-pressed={theme === "dark"}
+            title={
+              theme === "dark" ? "Switch to light mode" : "Switch to dark mode"
+            }
+            onClick={toggleTheme}
+          >
+            {theme === "dark" ? (
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M20.7 14.2A9 9 0 0 1 9.8 3.3 9 9 0 1 0 20.7 14.2Z" />
+              </svg>
+            )}
+          </button>
           <span className="save-status" role="status">
             {ws.saving
               ? "Saving…"
@@ -623,7 +762,7 @@ export function App() {
             onChange={(e) => {
               setBookID(e.target.value);
               setSectionID("");
-              setTab("pages");
+              setTab(mode === "assets" ? "media" : "pages");
             }}
           >
             {ws.value?.books.map((b) => (
@@ -639,89 +778,88 @@ export function App() {
           >
             + New book
           </button>
+          {template && book && (
+            <ActiveTags
+              template={template}
+              book={book}
+              onLanguage={(id) => {
+                const existing = book.entries.find((e) => e.language_id === id);
+                if (existing) chooseEntry(existing.id);
+                else addEntry(id);
+              }}
+              onOutput={(output_id) => editBook({ output_id })}
+              onTags={(tags) => editBook({ tags })}
+              onManage={() => setShowTagManager(!showTagManager)}
+            />
+          )}
+          <nav className="world-nav" aria-label="Workspace">
+            {(
+              [
+                [
+                  "writing",
+                  "Writing",
+                  "Pages & language entries",
+                  "Sections",
+                  "▤",
+                ],
+                [
+                  "template",
+                  "Template",
+                  "Design & output sizes",
+                  "Setups",
+                  "◇",
+                ],
+                ["assets", "Assets", "Images, fonts & sources", "Sources", "▧"],
+              ] as const
+            ).map(([id, title, description, folder, icon]) => (
+              <button
+                key={id}
+                className={mode === id ? "active" : ""}
+                aria-current={mode === id ? "page" : undefined}
+                onClick={() => {
+                  setMode(id);
+                  if (id === "assets") setTab("media");
+                  if (
+                    id === "writing" &&
+                    (tab === "media" || tab === "references" || tab === "fonts")
+                  )
+                    setTab("pages");
+                }}
+              >
+                <span className="world-icon" aria-hidden="true">
+                  {icon}
+                </span>
+                <span>
+                  <strong>{title}</strong>
+                  <small>{description}</small>
+                </span>
+                <code>{folder}</code>
+              </button>
+            ))}
+          </nav>
           {mode === "template" && template ? (
-            <>
-              <div className="sidebar-label workflow-label">
-                TEMPLATE BUILDER
-              </div>
-              <nav aria-label="Template stages">
-                {template.workflow.map((s, i) => (
-                  <div className="workflow-row" key={s}>
-                    <button
-                      className={`nav-item${stage === s ? " active" : ""}`}
-                      onClick={() => setStage(s)}
-                    >
-                      <span>{i + 1}</span>
-                      {stages[s].title}
-                      <small>{stages[s].description}</small>
-                    </button>
-                    <div className="step-tools">
-                      <button
-                        aria-label={`Move ${stages[s].title} up`}
-                        disabled={i === 0}
-                        onClick={() => moveStage(i, -1)}
-                      >
-                        ↑
-                      </button>
-                      <button
-                        aria-label={`Move ${stages[s].title} down`}
-                        disabled={i === template.workflow.length - 1}
-                        onClick={() => moveStage(i, 1)}
-                      >
-                        ↓
-                      </button>
-                      <button
-                        aria-label={`Hide ${stages[s].title} step`}
-                        onClick={() => hideStage(s)}
-                      >
-                        ×
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </nav>
-              <label className="add-step-label">
-                Add a template stage
-                <select
-                  aria-label="Add template stage"
-                  value=""
-                  onChange={(e) => {
-                    const s = e.target.value as Step;
-                    if (s) {
-                      editTemplate({ workflow: [...template.workflow, s] });
-                      setStage(s);
-                    }
-                  }}
-                >
-                  <option value="">Choose a stage…</option>
-                  {(Object.keys(stages) as Step[])
-                    .filter((s) => !template.workflow.includes(s))
-                    .map((s) => (
-                      <option key={s} value={s}>
-                        {stages[s].title}
-                      </option>
-                    ))}
-                </select>
-              </label>
-            </>
+            <div className="world-note">
+              <strong>{template.name}</strong>
+              <p>
+                Design the shared template above. Every language uses its
+                commands and resources.
+              </p>
+            </div>
           ) : (
+            mode === "writing" &&
             book && (
               <>
-                <div className="sidebar-label workflow-label">
-                  LANGUAGES & PAGES
-                </div>
+                <div className="sidebar-label workflow-label">YOUR PAGES</div>
                 <nav aria-label="Language pages">
                   {book.entries.map((e) => (
-                    <div className="entry-group" key={e.id}>
-                      <button
-                        className={`entry-name${e.id === entry?.id ? " active" : ""}`}
-                        onClick={() => {
-                          chooseEntry(e.id);
-                          setMode("writing");
-                        }}
-                      >
-                        {e.name}
-                      </button>
+                    <div
+                      className="entry-group"
+                      key={e.id}
+                      hidden={e.id !== entry?.id}
+                    >
+                      {e.id === entry?.id && (
+                        <div className="sidebar-label">{e.name} · PAGES</div>
+                      )}
                       {e.id === entry?.id &&
                         e.sections.map((s, i) => (
                           <div className="section-row" key={s.id}>
@@ -800,12 +938,19 @@ export function App() {
               className={mode === "skills" ? "active" : ""}
               onClick={() => setMode("skills")}
             >
-              Skills
+              Instructions
             </button>
           </div>
         </aside>
         <main className="main">
           <div className="main-inner">
+            {showTagManager && template && (
+              <TagManager
+                template={template}
+                onChange={editTemplate}
+                onClose={() => setShowTagManager(false)}
+              />
+            )}
             {ws.loadError && (
               <div className="notice" role="alert">
                 {ws.loadError}
@@ -826,12 +971,14 @@ export function App() {
                     </h1>
                     <p>
                       {mode === "writing"
-                        ? "Create pages, give them titles, and write. Your template supplies the commands and design."
+                        ? "Create and order pages in each language. Choose a template to give them a shared design."
                         : mode === "template"
                           ? "Build the template here. Its definitions become available in the text-maker."
-                          : mode === "project"
-                            ? "Shared Setups and Sources; independent Sections for each language."
-                            : "Reusable instructions for future AI workflows."}
+                          : mode === "assets"
+                            ? "Collect the images, fonts and references used by your book and template."
+                            : mode === "project"
+                              ? "Shared Setups and Sources; independent Sections for each language."
+                              : "Reusable instructions for future AI workflows."}
                     </p>
                   </div>
                   <div className="action-group">
@@ -856,30 +1003,139 @@ export function App() {
                     </button>
                   </div>
                 </div>
-                <section hidden={mode !== "writing"}>
+                <section hidden={mode !== "writing" && mode !== "assets"}>
+                  {mode === "writing" && (
+                    <div className="writing-language-picker">
+                      <label>
+                        Writing language
+                        <select
+                          aria-label="Writing language"
+                          value={entry.language_id}
+                          onChange={(e) => {
+                            const existing = book.entries.find(
+                              (v) => v.language_id === e.target.value,
+                            );
+                            if (existing) chooseEntry(existing.id);
+                            else addEntry(e.target.value);
+                          }}
+                        >
+                          {template.languages.map((l) => (
+                            <option key={l.id} value={l.id}>
+                              {l.name} ({l.code || l.id})
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <button
+                        className="button secondary"
+                        onClick={() => setNewLanguage(!newLanguage)}
+                      >
+                        Add writing language
+                      </button>
+                      {newLanguage && (
+                        <div className="language-create">
+                          <label>
+                            Language name
+                            <input
+                              aria-label="New writing language name"
+                              value={languageName}
+                              onChange={(e) => setLanguageName(e.target.value)}
+                            />
+                          </label>
+                          <label>
+                            Language code
+                            <input
+                              aria-label="New writing language code"
+                              placeholder="fa"
+                              value={languageCode}
+                              onChange={(e) => {
+                                setLanguageCode(e.target.value);
+                                setLanguageDirection(
+                                  ["fa", "ar", "he", "ur"].includes(
+                                    e.target.value.toLowerCase(),
+                                  )
+                                    ? "rtl"
+                                    : "ltr",
+                                );
+                              }}
+                            />
+                          </label>
+                          <label>
+                            Direction
+                            <select
+                              aria-label="New writing language direction"
+                              value={languageDirection}
+                              onChange={(e) =>
+                                setLanguageDirection(
+                                  e.target.value as "ltr" | "rtl",
+                                )
+                              }
+                            >
+                              <option value="ltr">Left to right</option>
+                              <option value="rtl">Right to left</option>
+                            </select>
+                          </label>
+                          <button
+                            className="button primary"
+                            onClick={createWritingLanguage}
+                          >
+                            Create language & start writing
+                          </button>
+                        </div>
+                      )}
+                      <div
+                        className="language-tabs tabs"
+                        role="group"
+                        aria-label="Writing languages"
+                      >
+                        {book.entries.map((e) => (
+                          <button
+                            key={e.id}
+                            className={`tab entry-name${entry.id === e.id ? " active" : ""}`}
+                            aria-pressed={entry.id === e.id}
+                            onClick={() => chooseEntry(e.id)}
+                          >
+                            {e.name}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   <div
                     className="tabs writing-tabs"
                     role="group"
                     aria-label="Writing views"
                   >
-                    {(["pages", "references", "media", "details"] as const).map(
-                      (t) => (
-                        <button
-                          className={`tab${tab === t ? " active" : ""}`}
-                          key={t}
-                          onClick={() => setTab(t)}
-                        >
-                          {t === "pages"
-                            ? "Text-maker"
-                            : t === "references"
-                              ? "Books & sources"
-                              : t === "media"
-                                ? "Files & media"
+                    {(mode === "assets"
+                      ? (["media", "fonts", "references"] as const)
+                      : (["pages", "details"] as const)
+                    ).map((t) => (
+                      <button
+                        className={`tab${tab === t ? " active" : ""}`}
+                        key={t}
+                        onClick={() => setTab(t)}
+                      >
+                        {t === "pages"
+                          ? "Text-maker"
+                          : t === "references"
+                            ? "Books & sources"
+                            : t === "media"
+                              ? "Files & media"
+                              : t === "fonts"
+                                ? "Fonts"
                                 : "Book & cover details"}
-                        </button>
-                      ),
-                    )}
+                      </button>
+                    ))}
                   </div>
+                  {mode === "assets" && tab !== "references" && (
+                    <AssetFolders
+                      template={template}
+                      assets={assets}
+                      selected={folderID}
+                      onSelect={setFolderID}
+                      onChange={editTemplate}
+                    />
+                  )}
                   <div hidden={tab !== "pages"} className="writing-desk-grid">
                     <div className="panel editor-panel">
                       <div className="editor-heading">
@@ -911,34 +1167,16 @@ export function App() {
                           <option value="text">Text only</option>
                         </select>
                       </div>
-                      {!!template.components?.length &&
-                        section.format === "structured" && (
-                          <label className="insert-component">
-                            Insert template command
-                            <select
-                              aria-label="Insert template command"
-                              value=""
-                              onChange={(e) => {
-                                const c = template.components?.find(
-                                  (c) => c.id === e.target.value,
-                                );
-                                if (c)
-                                  writer.current?.insertComponent(c.id, c.name);
-                              }}
-                            >
-                              <option value="">Choose…</option>
-                              {template.components.map((c) => (
-                                <option key={c.id} value={c.id}>
-                                  {c.name}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                        )}
                       {section.format === "structured" ? (
                         <WritingEditor
                           key={`${book.id}:${entry.id}:${section.id}`}
                           ref={writer}
+                          generalComponents={
+                            template.general_components ??
+                            defaultGeneralComponents()
+                          }
+                          components={template.components || []}
+                          onManageComponents={openComponents}
                           value={section.document!}
                           onChange={(document) => editSection({ document })}
                         />
@@ -975,11 +1213,25 @@ export function App() {
                   {tab === "media" && (
                     <div className="panel focused-panel">
                       <MediaPanel
-                        assets={assets.filter((a) =>
+                        assets={folderAssets.filter((a) =>
                           a.media_type.startsWith("image/"),
                         )}
                         onUpload={upload}
                         onInsert={insertFigure}
+                        onError={setToast}
+                      />
+                    </div>
+                  )}
+                  {mode === "assets" && tab === "fonts" && (
+                    <div className="panel stage-form">
+                      <FontsPanel
+                        fonts={folderAssets.filter((a) =>
+                          a.media_type.startsWith("font/"),
+                        )}
+                        attached={template.assets || []}
+                        onUpload={upload}
+                        onAttach={(assets) => editTemplate({ assets })}
+                        onCreate={newPersian}
                         onError={setToast}
                       />
                     </div>
@@ -1020,6 +1272,7 @@ export function App() {
                         />
                         <CoverPanel
                           cover={entry.cover}
+                          fieldDefaults={template.cover_defaults.fields}
                           author={book.author}
                           bookTitle={book.title}
                           assets={assets}
@@ -1032,6 +1285,87 @@ export function App() {
                 </section>
                 {mode === "template" && (
                   <>
+                    <div
+                      className="template-steps"
+                      aria-label="Template workflow"
+                    >
+                      <div className="sidebar-label workflow-label">
+                        TEMPLATE BUILDER
+                      </div>
+                      <nav aria-label="Template stages">
+                        {template.workflow.map((s, i) => (
+                          <div className="workflow-row" key={s}>
+                            <button
+                              className={`nav-item${stage === s ? " active" : ""}`}
+                              onClick={() => setStage(s)}
+                            >
+                              <span>{i + 1}</span>
+                              {stages[s].title}
+                              <small>{stages[s].description}</small>
+                            </button>
+                            <StageTags
+                              template={template}
+                              stage={s}
+                              onChange={editTemplate}
+                              onSelect={(v) => {
+                                setStage(s);
+                                setStageSelections((old) => ({
+                                  ...old,
+                                  [s]: v,
+                                }));
+                              }}
+                            />
+                            <div className="step-tools">
+                              <button
+                                aria-label={`Move ${stages[s].title} up`}
+                                disabled={i === 0}
+                                onClick={() => moveStage(i, -1)}
+                              >
+                                ↑
+                              </button>
+                              <button
+                                aria-label={`Move ${stages[s].title} down`}
+                                disabled={i === template.workflow.length - 1}
+                                onClick={() => moveStage(i, 1)}
+                              >
+                                ↓
+                              </button>
+                              <button
+                                aria-label={`Hide ${stages[s].title} step`}
+                                onClick={() => hideStage(s)}
+                              >
+                                ×
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </nav>
+                      <label className="add-step-label">
+                        Add a template stage
+                        <select
+                          aria-label="Add template stage"
+                          value=""
+                          onChange={(e) => {
+                            const s = e.target.value as Step;
+                            if (s) {
+                              editTemplate({
+                                workflow: [...template.workflow, s],
+                              });
+                              setStage(s);
+                            }
+                          }}
+                        >
+                          <option value="">Choose a stage…</option>
+                          {(Object.keys(stages) as Step[])
+                            .filter((s) => !template.workflow.includes(s))
+                            .map((s) => (
+                              <option key={s} value={s}>
+                                {stages[s].title}
+                              </option>
+                            ))}
+                        </select>
+                      </label>
+                    </div>
                     <div className="template-identity panel">
                       <label>
                         Template name
@@ -1049,163 +1383,197 @@ export function App() {
                       >
                         Duplicate as new template
                       </button>
+                      <button
+                        className="button secondary"
+                        onClick={openComponents}
+                      >
+                        Manage components
+                      </button>
                     </div>
-                    {template.workflow.includes(stage) &&
-                      stage === "languages" && (
-                        <LanguagesPanel
-                          languages={template.languages}
-                          onChange={(languages) => editTemplate({ languages })}
-                        />
-                      )}
-                    {template.workflow.includes(stage) &&
-                      stage === "layout" && (
-                        <OutputsPanel
+                    <FileVersions
+                      template={template}
+                      stage={stage}
+                      selection={fileSelection}
+                      onSelect={(v) =>
+                        setStageSelections((old) => ({ ...old, [stage]: v }))
+                      }
+                      onChange={editTemplate}
+                    />
+                    <div hidden={!showNative}>
+                      {stage === "components" && (
+                        <ComponentLibrary
                           template={template}
-                          selected={book.output_id}
-                          onSelect={(output_id) => editBook({ output_id })}
-                          onChange={(outputs) => editTemplate({ outputs })}
+                          onChange={editTemplate}
                         />
                       )}
-                    {template.workflow.includes(stage) && stage === "fonts" && (
-                      <div className="panel stage-form">
-                        <FontsPanel
-                          fonts={assets.filter((a) =>
-                            a.media_type.startsWith("font/"),
-                          )}
-                          attached={template.assets || []}
-                          onUpload={upload}
-                          onAttach={(assets) => editTemplate({ assets })}
-                          onCreate={newPersian}
-                          onError={setToast}
-                        />
-                        <h3>Shared typography</h3>
-                        <p className="helper">
-                          Language-specific typography is configured in the
-                          Languages stage.
-                        </p>
-                        <SourceEditor
-                          label="Shared typography"
-                          value={template.setups.typography}
-                          onChange={(v) => setSetup("typography", v)}
-                        />
-                      </div>
-                    )}
-                    {template.workflow.includes(stage) &&
-                      stage === "author" && (
-                        <AuthorPanel
-                          value={template.author_defaults}
-                          onChange={(author_defaults) =>
-                            editTemplate({ author_defaults })
-                          }
-                        />
-                      )}
-                    {template.workflow.includes(stage) && stage === "cover" && (
-                      <div className="focused-grid">
-                        <div>
-                          <CoverPanel
-                            cover={template.cover_defaults}
-                            author={template.author_defaults}
-                            bookTitle="Book title"
-                            assets={assets}
-                            onChange={(cover_defaults) =>
-                              editTemplate({ cover_defaults })
+                      {template.workflow.includes(stage) &&
+                        stage === "languages" && (
+                          <LanguagesPanel
+                            languages={template.languages}
+                            onChange={(languages) =>
+                              editTemplate({ languages })
                             }
                           />
+                        )}
+                      {template.workflow.includes(stage) &&
+                        stage === "layout" && (
+                          <OutputsPanel
+                            template={template}
+                            selected={book.output_id}
+                            onSelect={(output_id) => editBook({ output_id })}
+                            onChange={(outputs) => editTemplate({ outputs })}
+                          />
+                        )}
+                      {template.workflow.includes(stage) &&
+                        stage === "fonts" && (
                           <div className="panel stage-form">
-                            <h3>Cover design command</h3>
+                            <FontsPanel
+                              fonts={assets.filter((a) =>
+                                a.media_type.startsWith("font/"),
+                              )}
+                              attached={template.assets || []}
+                              onUpload={upload}
+                              onAttach={(assets) => editTemplate({ assets })}
+                              onCreate={newPersian}
+                              onError={setToast}
+                            />
+                            <h3>Shared typography</h3>
                             <p className="helper">
-                              Define LabCover with five arguments: title,
-                              subtitle, author, date and image. A blank setup
-                              uses the standard design.
+                              Language-specific typography is configured in the
+                              Languages stage.
                             </p>
                             <SourceEditor
-                              label="Cover design source"
-                              value={template.setups.cover}
-                              onChange={(v) => setSetup("cover", v)}
+                              label="Shared typography"
+                              value={template.setups.typography}
+                              onChange={(v) => setSetup("typography", v)}
                             />
                           </div>
+                        )}
+                      {template.workflow.includes(stage) &&
+                        stage === "author" && (
+                          <AuthorPanel
+                            value={template.author_defaults}
+                            onChange={(author_defaults) =>
+                              editTemplate({ author_defaults })
+                            }
+                          />
+                        )}
+                      {template.workflow.includes(stage) &&
+                        stage === "cover" && (
+                          <div className="focused-grid">
+                            <div>
+                              <CoverPanel
+                                cover={template.cover_defaults}
+                                design
+                                author={template.author_defaults}
+                                bookTitle="Book title"
+                                assets={assets}
+                                onChange={(cover_defaults) =>
+                                  editTemplate({ cover_defaults })
+                                }
+                              />
+                              <div className="panel stage-form">
+                                <h3>Cover design command</h3>
+                                <p className="helper">
+                                  Design any layout with ConTeXt layers, images
+                                  and MetaPost. LabCover receives title,
+                                  subtitle, author, date and image; custom
+                                  fields are available through labcover
+                                  variables. Use proportions of paperwidth,
+                                  paperheight and textwidth so the same design
+                                  adapts to each output size. A blank source
+                                  uses the starter layout.
+                                </p>
+                                <SourceEditor
+                                  label="Cover design source"
+                                  value={template.setups.cover}
+                                  onChange={(v) => setSetup("cover", v)}
+                                />
+                              </div>
+                            </div>
+                            {preview(true)}
+                          </div>
+                        )}
+                      {template.workflow.includes(stage) &&
+                        stage === "media" && (
+                          <TemplateResources
+                            assets={assets}
+                            template={template}
+                            onAttach={(images) => editTemplate({ images })}
+                            onUpload={upload}
+                            onError={setToast}
+                          />
+                        )}
+                      {template.workflow.includes(stage) &&
+                        stage === "references" && (
+                          <div className="panel stage-form">
+                            <h2>Reference commands</h2>
+                            <p className="helper">
+                              Author source records stay in Writing. Standard
+                              citations render as footnotes; additional ConTeXt
+                              reference definitions belong here.
+                            </p>
+                            <SourceEditor
+                              label="Reference setup"
+                              value={template.setups.references}
+                              onChange={(v) => setSetup("references", v)}
+                            />
+                          </div>
+                        )}
+                      {template.workflow.includes(stage) &&
+                        (stage === "symbols" ||
+                          stage === "formulas" ||
+                          stage === "metapost") && (
+                          <ComponentsPanel
+                            kind={
+                              stage === "symbols"
+                                ? "symbol"
+                                : stage === "formulas"
+                                  ? "formula"
+                                  : "metapost"
+                            }
+                            components={template.components || []}
+                            onChange={(components) =>
+                              editTemplate({ components })
+                            }
+                          />
+                        )}
+                      {!template.workflow.length && (
+                        <div className="notice">
+                          Add a template stage from the menu to start designing.
                         </div>
-                        {preview(true)}
-                      </div>
-                    )}
-                    {template.workflow.includes(stage) && stage === "media" && (
-                      <TemplateResources
-                        assets={assets}
-                        template={template}
-                        onAttach={(images) => editTemplate({ images })}
-                        onUpload={upload}
-                        onError={setToast}
-                      />
-                    )}
-                    {template.workflow.includes(stage) &&
-                      stage === "references" && (
+                      )}
+                      <details className="advanced-setups">
+                        <summary>Shared setup files</summary>
                         <div className="panel stage-form">
-                          <h2>Reference commands</h2>
-                          <p className="helper">
-                            Author source records stay in Writing. Standard
-                            citations render as footnotes; additional ConTeXt
-                            reference definitions belong here.
-                          </p>
+                          <div className="tabs">
+                            {(
+                              [
+                                "layout",
+                                "typography",
+                                "components",
+                                "cover",
+                                "references",
+                              ] as const
+                            ).map((k) => (
+                              <button
+                                key={k}
+                                className={`tab${setupTab === k ? " active" : ""}`}
+                                onClick={() => setSetupTab(k)}
+                              >
+                                {k}
+                              </button>
+                            ))}
+                          </div>
                           <SourceEditor
-                            label="Reference setup"
-                            value={template.setups.references}
-                            onChange={(v) => setSetup("references", v)}
+                            key={setupTab}
+                            label={`${setupTab} setup source`}
+                            value={template.setups[setupTab]}
+                            onChange={(v) => setSetup(setupTab, v)}
                           />
                         </div>
-                      )}
-                    {template.workflow.includes(stage) &&
-                      (stage === "symbols" ||
-                        stage === "formulas" ||
-                        stage === "metapost") && (
-                        <ComponentsPanel
-                          kind={
-                            stage === "symbols"
-                              ? "symbol"
-                              : stage === "formulas"
-                                ? "formula"
-                                : "metapost"
-                          }
-                          components={template.components || []}
-                          onChange={(components) =>
-                            editTemplate({ components })
-                          }
-                        />
-                      )}
-                    {!template.workflow.length && (
-                      <div className="notice">
-                        Add a template stage from the menu to start designing.
-                      </div>
-                    )}
-                    <details className="advanced-setups">
-                      <summary>Shared setup files</summary>
-                      <div className="panel stage-form">
-                        <div className="tabs">
-                          {(
-                            [
-                              "layout",
-                              "typography",
-                              "components",
-                              "cover",
-                              "references",
-                            ] as const
-                          ).map((k) => (
-                            <button
-                              key={k}
-                              className={`tab${setupTab === k ? " active" : ""}`}
-                              onClick={() => setSetupTab(k)}
-                            >
-                              {k}
-                            </button>
-                          ))}
-                        </div>
-                        <SourceEditor
-                          key={setupTab}
-                          label={`${setupTab} setup source`}
-                          value={template.setups[setupTab]}
-                          onChange={(v) => setSetup(setupTab, v)}
-                        />
-                      </div>
-                    </details>
+                      </details>
+                    </div>
                   </>
                 )}
                 {mode === "project" && (

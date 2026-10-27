@@ -22,6 +22,7 @@ export interface Section {
   source?: string;
 }
 export interface Cover {
+  fields?: Record<string, string>;
   enabled: boolean;
   title: string;
   subtitle: string;
@@ -44,7 +45,8 @@ export type Step =
   | "symbols"
   | "formulas"
   | "metapost"
-  | "languages";
+  | "languages"
+  | "components";
 export interface Entry {
   id: string;
   name: string;
@@ -60,6 +62,7 @@ export interface LanguageProfile {
   typography: string;
 }
 export interface Book {
+  tags?: Record<string, string>;
   id: string;
   title: string;
   template_id: string;
@@ -85,13 +88,64 @@ export interface OutputProfile {
   height_mm?: number;
   layout: string;
 }
-export interface Component {
+export type GeneralAction =
+  | "paragraph"
+  | "chapter"
+  | "section"
+  | "subsection"
+  | "bold"
+  | "italic"
+  | "quote"
+  | "code";
+export interface GeneralComponent {
   id: string;
   name: string;
-  kind: "symbol" | "formula" | "metapost";
+  action: GeneralAction;
+  source: string;
+  enabled: boolean;
+}
+export interface Component {
+  hidden?: boolean;
+  id: string;
+  name: string;
+  kind: "symbol" | "formula" | "metapost" | "command" | "text";
   source: string;
 }
+export interface Tag {
+  id: string;
+  name: string;
+}
+export interface TagCategory {
+  id: string;
+  name: string;
+  tags: Tag[];
+}
+export interface FileVariant {
+  id: string;
+  tags: string[];
+  source: string;
+}
+export interface TemplateFile {
+  id: string;
+  name: string;
+  stage: Step;
+  source: string;
+  variants?: FileVariant[];
+}
+export interface AssetFolder {
+  tags?: string[];
+  id: string;
+  name: string;
+  parent_id?: string;
+  language_id?: string;
+}
 export interface Template {
+  general_components?: GeneralComponent[] | null;
+  tag_categories?: TagCategory[];
+  file_variants?: Record<string, FileVariant[]>;
+  files?: TemplateFile[];
+  folders?: AssetFolder[];
+  asset_folders?: Record<string, string>;
   id: string;
   name: string;
   setups: SetupFiles;
@@ -164,4 +218,5 @@ export const defaultWorkflow = (): Step[] => [
   "layout",
   "fonts",
   "cover",
+  "components",
 ];

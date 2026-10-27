@@ -12,7 +12,7 @@ export const en = {
   building: "Building…",
   workspace: "YOUR WORKSPACE",
   writing: "Writing",
-  templates: "Template studio",
+  templates: "Template",
   skills: "Skills",
   writingSubtitle: "Books & content",
   templatesSubtitle: "Design & setup",

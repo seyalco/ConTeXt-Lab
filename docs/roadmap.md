@@ -12,6 +12,8 @@
 - Real LMTX MCP verification of exported source, split-file resources, MetaPost and representative Persian/color-emoji text.
 
 - Template-only configurable stages, multiple output sizes, standard nested-file export and cover-only previews.
+- Generic tag categories, AND conditional setup-file versions, explicit ambiguity errors, and tag-specific PDF retention.
+- Nested resource folders with inherited conditions and portable reference rewriting.
 - Schema v1 migration with exact original workspace backups and repository guidance for external kit conversion.
 
 ## Next: a complete local writing loop
@@ -37,3 +39,4 @@
 - Repeatable Linux compiler provisioning and packaged Linux releases.
 - Complete message catalogs, translated interface, real RTL locale tests.
 - Validate Windows/macOS runtime behavior after the Linux experience is mature.
+

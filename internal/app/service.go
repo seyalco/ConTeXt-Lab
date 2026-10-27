@@ -6,8 +6,10 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -42,6 +44,11 @@ func (s *Service) Save(value workspace.Workspace) (workspace.Workspace, error) {
 		return workspace.Workspace{}, err
 	}
 	for _, t := range value.Templates {
+		for id := range t.AssetFolders {
+			if _, err := s.media.Read(id); err != nil {
+				return workspace.Workspace{}, fmt.Errorf("folder asset %q is unavailable", id)
+			}
+		}
 		for _, id := range append(t.Assets, append(t.Images, t.CoverDefaults.ImageID)...) {
 			if id == "" {
 				continue
@@ -84,7 +91,8 @@ func (s *Service) Source(id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return workspace.Source(b, t), nil
+	p, err := s.project(b, t, "book")
+	return p.Main, err
 }
 func (s *Service) Build(ctx context.Context, id string, revision uint64) (BuildResult, error) {
 	return s.BuildTarget(ctx, id, revision, "book")
@@ -127,7 +135,17 @@ func (s *Service) BuildOutput(ctx context.Context, id string, revision uint64, t
 	if !valid {
 		return BuildResult{}, errors.New("unknown output profile")
 	}
-	project, err := s.project(book, template, target)
+	compileBook := book
+	selectedEntry, _ := workspace.FindEntry(book, book.EntryID)
+	compileBook.Entries = []workspace.Entry{selectedEntry}
+	compileTemplate := template
+	for _, output := range template.Outputs {
+		if output.ID == book.OutputID {
+			compileTemplate.Outputs = []workspace.OutputProfile{output}
+			break
+		}
+	}
+	project, err := s.project(compileBook, compileTemplate, target)
 	if err != nil {
 		return BuildResult{}, err
 	}
@@ -137,35 +155,46 @@ func (s *Service) BuildOutput(ctx context.Context, id string, revision uint64, t
 	}
 	output := BuildResult{Success: result.Success, Log: result.Log, Diagnostics: build.Diagnostics(result.Log)}
 	if result.Success {
-		if err = workspace.AtomicWrite(s.store.Dir(), pdfName(book.ID, target, book.OutputID, book.EntryID), result.PDF); err != nil {
+		if err = workspace.AtomicWrite(s.store.Dir(), pdfName(book.ID, target, book.OutputID, book.EntryID, tagSelectionKey(book.Tags)), result.PDF); err != nil {
 			return BuildResult{}, err
 		}
-		url := fmt.Sprintf("/api/pdf/%s?revision=%d&target=%s&output_id=%s&entry_id=%s", book.ID, value.Revision, target, book.OutputID, book.EntryID)
+		url := fmt.Sprintf("/api/pdf/%s?revision=%d&target=%s&output_id=%s&entry_id=%s", book.ID, value.Revision, target, book.OutputID, book.EntryID) + "&tags=" + url.QueryEscape(tagSelectionKey(book.Tags))
 		output.PDFURL = &url
 	}
 	return output, nil
 }
 func (s *Service) PDF(id string) (*os.File, error) { return s.PDFTarget(id, "book", "", "") }
-func (s *Service) PDFTarget(id, target, outputID, entryID string) (*os.File, error) {
+func (s *Service) PDFTarget(id, target, outputID, entryID string, selections ...string) (*os.File, error) {
 	if !workspace.ValidID(id) || (target != "book" && target != "cover" && target != "template-cover") {
 		return nil, os.ErrNotExist
 	}
-	if outputID == "" || entryID == "" {
-		_, b, _, err := s.findBook(id)
-		if err != nil {
-			return nil, err
+	_, b, design, err := s.findBook(id)
+	if err != nil {
+		return nil, err
+	}
+	if len(selections) > 0 {
+		if len(selections[0]) > 16384 {
+			return nil, os.ErrNotExist
 		}
-		if outputID == "" {
-			outputID = b.OutputID
+		b.Tags = map[string]string{}
+		if json.Unmarshal([]byte(selections[0]), &b.Tags) != nil {
+			return nil, os.ErrNotExist
 		}
-		if entryID == "" {
-			entryID = b.EntryID
+		// Validate against the template before accepting a requested variant.
+		if workspace.ValidateTagSelection(b, design) != nil {
+			return nil, os.ErrNotExist
 		}
+	}
+	if outputID == "" {
+		outputID = b.OutputID
+	}
+	if entryID == "" {
+		entryID = b.EntryID
 	}
 	if !workspace.ValidID(outputID) || !workspace.ValidID(entryID) {
 		return nil, os.ErrNotExist
 	}
-	return os.Open(filepath.Join(s.store.Dir(), pdfName(id, target, outputID, entryID)))
+	return os.Open(filepath.Join(s.store.Dir(), pdfName(id, target, outputID, entryID, tagSelectionKey(b.Tags))))
 }
 
 func (s *Service) Assets() ([]media.Asset, error) { return s.media.List() }
@@ -211,13 +240,27 @@ func (s *Service) Export(id string, revision uint64) ([]byte, error) {
 	}
 	return buf.Bytes(), nil
 }
-func pdfName(id, target, outputID, entryID string) string {
+func tagSelectionKey(tags map[string]string) string {
+	if len(tags) == 0 {
+		return "{}"
+	}
+	data, _ := json.Marshal(tags)
+	return string(data)
+}
+func pdfName(id, target, outputID, entryID string, selections ...string) string {
 	// Length-independent tuple encoding prevents IDs containing '-' from colliding.
-	sum := sha256.Sum256([]byte(strings.Join([]string{id, entryID, outputID, target}, "\x00")))
+	tuple := []string{id, entryID, outputID, target}
+	if len(selections) > 0 && selections[0] != "{}" {
+		tuple = append(tuple, selections[0])
+	}
+	sum := sha256.Sum256([]byte(strings.Join(tuple, "\x00")))
 	return fmt.Sprintf("output-%x.pdf", sum)
 }
 func (s *Service) project(b workspace.Book, t workspace.Template, target string) (workspace.Project, error) {
 	project := workspace.StandardProject(b, t, target)
+	if project.Err != nil {
+		return project, project.Err
+	}
 	images := map[string]bool{}
 	if target == "book" {
 		for _, id := range append(workspace.BookFigureIDs(b), b.Images...) {
@@ -236,6 +279,11 @@ func (s *Service) project(b workspace.Book, t workspace.Template, target string)
 	for _, id := range t.Images {
 		images[id] = true
 	}
+	for id := range t.AssetFolders {
+		if strings.HasSuffix(id, ".png") || strings.HasSuffix(id, ".jpg") {
+			images[id] = true
+		}
+	}
 	for id := range images {
 		data, err := s.media.Read(id)
 		if err != nil {
@@ -243,14 +291,20 @@ func (s *Service) project(b workspace.Book, t workspace.Template, target string)
 		}
 		project.Files["Sources/Images/"+id] = data
 	}
-	for _, id := range t.Assets {
+	fonts := append([]string{}, t.Assets...)
+	for id := range t.AssetFolders {
+		if strings.HasSuffix(id, ".ttf") || strings.HasSuffix(id, ".otf") {
+			fonts = append(fonts, id)
+		}
+	}
+	for _, id := range fonts {
 		data, err := s.media.Read(id)
 		if err != nil {
 			return project, fmt.Errorf("font %q is unavailable", id)
 		}
 		project.Files["Sources/Fonts/"+id] = data
 	}
-	return project, nil
+	return workspace.OrganizeResources(project, t), nil
 }
 
 type ProjectFile struct {

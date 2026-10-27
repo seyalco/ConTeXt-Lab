@@ -178,7 +178,11 @@ func (s *Server) pdf(w http.ResponseWriter, r *http.Request) {
 	if target == "" {
 		target = "book"
 	}
-	f, err := s.service.PDFTarget(id, target, r.URL.Query().Get("output_id"), r.URL.Query().Get("entry_id"))
+	selections := []string{}
+	if r.URL.Query().Has("tags") {
+		selections = append(selections, r.URL.Query().Get("tags"))
+	}
+	f, err := s.service.PDFTarget(id, target, r.URL.Query().Get("output_id"), r.URL.Query().Get("entry_id"), selections...)
 	if err != nil {
 		http.Error(w, "No successful PDF yet", 404)
 		return

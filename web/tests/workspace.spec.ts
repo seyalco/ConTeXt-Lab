@@ -400,3 +400,289 @@ test("Returning from Assets restores the writing page", async ({ page }) => {
   ).toBeVisible();
   await expect(page.getByLabel("Upload image", { exact: true })).toHaveCount(0);
 });
+
+async function createTagFixture(page: import("@playwright/test").Page) {
+  const workspace = await (await page.request.get("/api/workspace")).json();
+  const id = "tags-" + Date.now();
+  workspace.templates.push({
+    id: id + "-design",
+    name: "Conditional design",
+    setups: {
+      layout: "",
+      typography: "\\setupbodyfont[11pt]",
+      components: "",
+      cover: "",
+      references: "",
+    },
+    outputs: [
+      { id: "reading", name: "Reading", paper_size: "A5", layout: "" },
+      { id: "print", name: "Print", paper_size: "A4", layout: "" },
+    ],
+    languages: [
+      {
+        id: "en",
+        name: "English",
+        code: "en",
+        direction: "ltr",
+        typography: "",
+      },
+    ],
+    workflow: ["languages", "layout", "cover"],
+    author_defaults: { name: "", organization: "", email: "" },
+    cover_defaults: {
+      enabled: false,
+      title: "",
+      subtitle: "",
+      author: "",
+      date: "",
+    },
+  });
+  workspace.books.push({
+    id,
+    title: "Conditional book",
+    template_id: id + "-design",
+    entries: [
+      {
+        id: "en",
+        name: "English",
+        language_id: "en",
+        sections: [
+          {
+            id: "body",
+            title: "First page",
+            kind: "chapter",
+            format: "structured",
+            document: { type: "doc", content: [{ type: "paragraph" }] },
+          },
+        ],
+        cover: {
+          enabled: false,
+          title: "",
+          subtitle: "",
+          author: "",
+          date: "",
+        },
+      },
+    ],
+    entry_id: "en",
+    output_id: "reading",
+    author: { name: "", organization: "", email: "" },
+  });
+  const saved = await page.request.put("/api/workspace", { data: workspace });
+  expect(saved.ok(), await saved.text()).toBeTruthy();
+  await page.goto("/");
+  await page.getByLabel("Current book", { exact: true }).selectOption(id);
+  return id;
+}
+
+test("Writing language, tagged resource folders and conditional files share stable selections", async ({
+  page,
+}) => {
+  const id = await createTagFixture(page);
+  await page
+    .getByRole("button", { name: "Add writing language", exact: true })
+    .click();
+  await page
+    .getByLabel("New writing language name", { exact: true })
+    .fill("فارسی");
+  await page
+    .getByLabel("New writing language code", { exact: true })
+    .fill("fa");
+  await expect(
+    page.getByLabel("New writing language direction", { exact: true }),
+  ).toHaveValue("rtl");
+  await page
+    .getByRole("button", {
+      name: "Create language & start writing",
+      exact: true,
+    })
+    .click();
+  await expect(
+    page.getByLabel("Writing language", { exact: true }),
+  ).toHaveValue("fa");
+  await expect(
+    page.getByLabel("Compile tag: Language", { exact: true }),
+  ).toHaveValue("language:fa");
+  await page
+    .getByRole("textbox", { name: "Book content", exact: true })
+    .fill("متن فارسی");
+  await page.getByLabel("Writing language", { exact: true }).selectOption("en");
+  await expect(
+    page.getByRole("textbox", { name: "Book content", exact: true }),
+  ).not.toContainText("متن فارسی");
+  await page
+    .getByLabel("Compile tag: Language", { exact: true })
+    .selectOption("language:fa");
+  await expect(
+    page.getByRole("textbox", { name: "Book content", exact: true }),
+  ).toContainText("متن فارسی");
+  const worlds = page.getByRole("navigation", {
+    name: "Workspace",
+    exact: true,
+  });
+  await worlds.getByRole("button", { name: /Assets/ }).click();
+  await page.getByLabel("New resource folder name", { exact: true }).fill("fa");
+  await page
+    .getByLabel("New folder condition: Language", { exact: true })
+    .selectOption("language:fa");
+  await page
+    .getByRole("button", { name: "Create folder", exact: true })
+    .click();
+  await page
+    .getByLabel("New resource folder name", { exact: true })
+    .fill("figures");
+  await page
+    .getByRole("button", { name: "Create subfolder", exact: true })
+    .click();
+  await page.getByLabel("Upload image", { exact: true }).setInputFiles({
+    name: "fa-only.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(image, "base64"),
+  });
+  await expect(
+    page.getByLabel("Folder for fa-only.png", { exact: true }),
+  ).toHaveValue(/.+/);
+  await save(page);
+  const filesBefore = await (
+    await page.request.get(`/api/project/${id}`)
+  ).json();
+  expect(
+    filesBefore.some((f: { path: string }) =>
+      /^Sources\/Folders\/fa\/figures\/.+\.png$/.test(f.path),
+    ),
+  ).toBeTruthy();
+  const faResources = filesBefore.find(
+    (f: { path: string }) =>
+      f.path === "Variants/fa/reading/Setups/resources.tex",
+  );
+  const enResources = filesBefore.find(
+    (f: { path: string }) =>
+      f.path === "Variants/en/reading/Setups/resources.tex",
+  );
+  expect(faResources.text).toContain("Sources/Folders/fa/figures");
+  expect(enResources.text).not.toContain("Sources/Folders/fa");
+  await worlds.getByRole("button", { name: /Templates/ }).click();
+  await page
+    .getByLabel("Add tag version to cover", { exact: true })
+    .selectOption("language:fa");
+  await page
+    .getByRole("textbox", { name: "Conditional file source", exact: true })
+    .fill("% FA_COVER_VERSION");
+  await page
+    .getByLabel("Add tag version to cover", { exact: true })
+    .selectOption("language:en");
+  await page
+    .getByRole("textbox", { name: "Conditional file source", exact: true })
+    .fill("% EN_COVER_VERSION");
+  await save(page);
+  const files = await (await page.request.get(`/api/project/${id}`)).json();
+  expect(
+    files.find(
+      (f: { path: string }) =>
+        f.path === "Variants/fa/reading/Setups/variant-cover.tex",
+    ).text,
+  ).toContain("FA_COVER_VERSION");
+  expect(
+    files.find(
+      (f: { path: string }) =>
+        f.path === "Variants/fa/reading/Setups/variant-cover.tex",
+    ).text,
+  ).not.toContain("EN_COVER_VERSION");
+  await page.reload();
+  await page.getByLabel("Current book", { exact: true }).selectOption(id);
+  await expect(
+    page.getByLabel("Writing language", { exact: true }),
+  ).toHaveValue("fa");
+  await expect(
+    page.getByRole("textbox", { name: "Book content", exact: true }),
+  ).toContainText("متن فارسی");
+});
+
+test("Custom tag categories and AND file conditions select exact versions after tag renaming", async ({
+  page,
+}) => {
+  const id = await createTagFixture(page);
+  await page.getByRole("button", { name: "Manage tags", exact: true }).click();
+  await page.getByLabel("New tag category", { exact: true }).fill("Edition");
+  await page
+    .getByRole("button", { name: "Add tag category", exact: true })
+    .click();
+  await page.getByLabel("New tag in Edition", { exact: true }).fill("Teacher");
+  await page
+    .getByRole("button", { name: "Add tag to Edition", exact: true })
+    .click();
+  await page
+    .getByLabel("Compile tag: Edition", { exact: true })
+    .selectOption({ label: "Teacher" });
+  await page
+    .getByRole("button", { name: "Close tag manager", exact: true })
+    .click();
+  await page
+    .getByRole("navigation", { name: "Workspace", exact: true })
+    .getByRole("button", { name: /Templates/ })
+    .click();
+  await page
+    .getByRole("button", { name: /Cover design Cover defaults/ })
+    .click();
+  await page.getByText("Add another setup file", { exact: true }).click();
+  await page
+    .getByLabel("New setup file name", { exact: true })
+    .fill("audience");
+  await page
+    .getByRole("button", { name: "Create setup file", exact: true })
+    .click();
+  await page
+    .getByRole("textbox", { name: "Conditional file source", exact: true })
+    .fill("% SHARED_AUDIENCE");
+  await page
+    .getByLabel("Add file tag version", { exact: true })
+    .selectOption({ label: "Teacher" });
+  await page
+    .getByLabel("File condition: Output size", { exact: true })
+    .selectOption("output:print");
+  await page
+    .getByRole("textbox", { name: "Conditional file source", exact: true })
+    .fill("% TEACHER_PRINT_AUDIENCE");
+  await save(page);
+  const request = await page.request.get(`/api/project/${id}`);
+  expect(request.ok()).toBeTruthy();
+  const files = await request.json();
+  expect(
+    files.find(
+      (f: { path: string }) => f.path === "Variants/en/reading/main.tex",
+    ).text,
+  ).toContain("Setups/files/audience.tex");
+  expect(
+    files.find((f: { path: string }) => f.path === "Variants/en/print/main.tex")
+      .text,
+  ).toContain("Variants/en/print/Setups/files/audience.tex");
+  expect(
+    files.find(
+      (f: { path: string }) =>
+        f.path === "Variants/en/print/Setups/files/audience.tex",
+    ).text,
+  ).toContain("TEACHER_PRINT_AUDIENCE");
+  await page.getByRole("button", { name: "Manage tags", exact: true }).click();
+  const workspace = await (await page.request.get("/api/workspace")).json();
+  const design = workspace.templates.find(
+    (t: { id: string }) => t.id === id + "-design",
+  );
+  const tag = design.tag_categories[0].tags[0];
+  await page
+    .getByLabel(`Tag name ${tag.id}`, { exact: true })
+    .fill("Instructor");
+  await save(page);
+  await page.reload();
+  await page.getByLabel("Current book", { exact: true }).selectOption(id);
+  await expect(
+    page
+      .getByLabel("Compile tag: Edition", { exact: true })
+      .locator("option:checked"),
+  ).toHaveText("Instructor");
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBeTruthy();
+});

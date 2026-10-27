@@ -41,3 +41,17 @@ Formula, symbol and MetaPost components emit definitions in their respective set
 
 
 Custom cover fields are optional `fields` maps on template cover defaults and entry covers. Defaults are merged with per-entry values (including empty overrides), sorted and TeX-escaped into `\setvariables[labcover]` immediately before `\LabCover`. The template reads these variables in its design source. Keys are safe identifiers of at most 64 characters; up to 32 fields per cover and 4096 UTF-8 bytes per value. Existing fixed cover arguments remain supported.
+
+## Conditional file selection and organized resources
+
+Language (`language:<profile-id>`) and output (`output:<profile-id>`) tags are derived from existing template definitions. User categories live in `template.tag_categories`; `book.tags` selects at most one stable tag ID per user category. Display names may be renamed without changing bindings. `Sources/tags.json` records those definitions and selections in exports.
+
+`template.file_variants` associates built-in setup file keys with versions. `template.files` adds named custom ConTeXt setup files in a template stage. A version has a stable ID, a nonempty list of tag conditions and a source string. Conditions are AND. Of the matching versions, the one with the most conditions wins; equally specific matches return an error. With no match, Shared is used. An explicitly empty matching version is an empty replacement, not a fallback. The starter cover macro remains available before a tagged cover's source, so an empty cover source can still use the runtime starter layout.
+
+Shared custom files export to `Setups/files/<file-id>.tex`. Selected built-in versions export to `Variants/<entry>/<output>/Setups/variant-<key>.tex`; selected custom files export to `Variants/<entry>/<output>/Setups/files/<file-id>.tex`. A wrapper inputs exactly one version of each logical file. Shared and matching content are not concatenated. Native language setup is the default `direction` file. Output profile dimensions are applied last; a blank paper-size profile permits source-controlled dimensions. Custom files load in template stage order and then creation order within each stage; hidden stages retain their definitions.
+
+Builds resolve only the requested entry/output plus the saved custom selections. Full ZIP export resolves every entry/output and reports unresolved conflicts in any included combination. This does not parse or automatically import arbitrary AdvancedKit loaders, nor infer raw TeX dependencies.
+
+Resource folders have safe path segments, optional tag conditions and a parent ID (up to eight levels). Conditions are inherited; contradictory parent/child tags are rejected. `template.asset_folders` associates existing image/font IDs with folders. Resources export once under `Sources/Folders/<folder-path>/<asset-id>`; generated figure/font references are rewritten to those paths. Raw TeX references that dynamically construct filenames still need explicit adaptation. `Sources/folders.json` preserves folder metadata. Unfiled referenced resources keep their existing canonical paths. A language/output-specific `resources.tex` includes only shared/matching search directories. Folder conditions govern default lookup rather than access control; ZIPs intentionally contain resources for all exported variants.
+
+Successful PDFs are stored independently by book, entry, output, target and canonical user-tag selection. Their download URLs carry that selection so changing active tags does not restore another edition's output.

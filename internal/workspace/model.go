@@ -14,18 +14,19 @@ const MaxBytes = 4 << 20
 // Body is canonical only for source-mode books.
 // Document is the canonical content of a structured book; generated TeX is derived.
 type Book struct {
-	ID         string      `json:"id"`
-	Title      string      `json:"title"`
-	Body       string      `json:"body,omitempty"`
-	TemplateID string      `json:"template_id"`
-	Mode       string      `json:"mode,omitempty"`
-	Document   *Node       `json:"document,omitempty"`
-	References []Reference `json:"references,omitempty"`
-	Entries    []Entry     `json:"entries"`
-	EntryID    string      `json:"entry_id"`
-	Images     []string    `json:"images,omitempty"`
-	Author     Author      `json:"author"`
-	OutputID   string      `json:"output_id"`
+	Tags       map[string]string `json:"tags,omitempty"`
+	ID         string            `json:"id"`
+	Title      string            `json:"title"`
+	Body       string            `json:"body,omitempty"`
+	TemplateID string            `json:"template_id"`
+	Mode       string            `json:"mode,omitempty"`
+	Document   *Node             `json:"document,omitempty"`
+	References []Reference       `json:"references,omitempty"`
+	Entries    []Entry           `json:"entries"`
+	EntryID    string            `json:"entry_id"`
+	Images     []string          `json:"images,omitempty"`
+	Author     Author            `json:"author"`
+	OutputID   string            `json:"output_id"`
 }
 type Entry struct {
 	ID         string    `json:"id"`
@@ -91,19 +92,31 @@ type Reference struct {
 	Year   string `json:"year"`
 	URL    string `json:"url"`
 }
+type AssetFolder struct {
+	ID         string   `json:"id"`
+	Name       string   `json:"name"`
+	ParentID   string   `json:"parent_id,omitempty"`
+	LanguageID string   `json:"language_id,omitempty"`
+	Tags       []string `json:"tags,omitempty"`
+}
 type Template struct {
-	ID             string            `json:"id"`
-	Name           string            `json:"name"`
-	Setup          string            `json:"setup,omitempty"`
-	Setups         SetupFiles        `json:"setups"`
-	Outputs        []OutputProfile   `json:"outputs"`
-	Components     []Component       `json:"components,omitempty"`
-	Assets         []string          `json:"assets,omitempty"`
-	Images         []string          `json:"images,omitempty"`
-	Workflow       []string          `json:"workflow"`
-	Languages      []LanguageProfile `json:"languages"`
-	AuthorDefaults Author            `json:"author_defaults"`
-	CoverDefaults  Cover             `json:"cover_defaults"`
+	TagCategories  []TagCategory            `json:"tag_categories,omitempty"`
+	FileVariants   map[string][]FileVariant `json:"file_variants,omitempty"`
+	Files          []TemplateFile           `json:"files,omitempty"`
+	Folders        []AssetFolder            `json:"folders,omitempty"`
+	AssetFolders   map[string]string        `json:"asset_folders,omitempty"`
+	ID             string                   `json:"id"`
+	Name           string                   `json:"name"`
+	Setup          string                   `json:"setup,omitempty"`
+	Setups         SetupFiles               `json:"setups"`
+	Outputs        []OutputProfile          `json:"outputs"`
+	Components     []Component              `json:"components,omitempty"`
+	Assets         []string                 `json:"assets,omitempty"`
+	Images         []string                 `json:"images,omitempty"`
+	Workflow       []string                 `json:"workflow"`
+	Languages      []LanguageProfile        `json:"languages"`
+	AuthorDefaults Author                   `json:"author_defaults"`
+	CoverDefaults  Cover                    `json:"cover_defaults"`
 }
 type Skill struct {
 	ID           string `json:"id"`
@@ -245,6 +258,12 @@ func (w Workspace) Validate() error {
 			}
 			languageIDs[l.ID] = true
 		}
+		if err := validateTags(t); err != nil {
+			return err
+		}
+		if err := validateScopes(t, languageIDs); err != nil {
+			return err
+		}
 		if len(t.AuthorDefaults.Name) > 1000 || len(t.AuthorDefaults.Organization) > 1000 || len(t.AuthorDefaults.Email) > 500 || len(t.CoverDefaults.Title) > 1000 || len(t.CoverDefaults.Subtitle) > 2000 || len(t.CoverDefaults.Author) > 1000 || len(t.CoverDefaults.Date) > 200 {
 			return errors.New("template metadata field is too long")
 		}
@@ -310,6 +329,13 @@ func (w Workspace) Validate() error {
 		}
 	}
 	for _, b := range w.Books {
+		for _, design := range w.Templates {
+			if design.ID == b.TemplateID {
+				if err := ValidateTagSelection(b, design); err != nil {
+					return err
+				}
+			}
+		}
 		if err := add(b.ID); err != nil {
 			return err
 		}

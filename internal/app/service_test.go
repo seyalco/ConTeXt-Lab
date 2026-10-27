@@ -164,3 +164,105 @@ func TestBuildsRetainIndependentProfilesAndCoverTargets(t *testing.T) {
 		t.Fatal("accepted unknown entry")
 	}
 }
+
+func TestTagPDFsStayIndependentAndConflictsStopBeforeRunner(t *testing.T) {
+	store, err := workspace.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner := &successfulRunner{}
+	s := New(store, runner)
+	w, _ := s.Workspace()
+	w.Templates[0].TagCategories = []workspace.TagCategory{{ID: "edition", Name: "Edition", Tags: []workspace.Tag{{ID: "a", Name: "A"}, {ID: "b", Name: "B"}}}}
+	w.Books[0].Tags = map[string]string{"edition": "a"}
+	w, err = s.Save(w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := s.Build(context.Background(), "welcome", w.Revision)
+	if err != nil || !result.Success {
+		t.Fatal(err)
+	}
+	// Another valid selection must not restore the previous edition's PDF.
+	w.Books[0].Tags["edition"] = "b"
+	w, err = s.Save(w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f, err := s.PDFTarget("welcome", "book", "reading", "en"); err == nil {
+		f.Close()
+		t.Fatal("restored a different edition")
+	}
+	f, err := s.PDFTarget("welcome", "book", "reading", "en", `{"edition":"a"}`)
+	if err != nil {
+		t.Fatal("lost previous edition", err)
+	}
+	f.Close()
+	w.Templates[0].FileVariants = map[string][]workspace.FileVariant{"cover": {{ID: "one", Tags: []string{"output:print"}}, {ID: "two", Tags: []string{"output:print"}}}}
+	w, err = s.Save(w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A conflict in an inactive output must not prevent the selected reading build.
+	if _, err = s.Build(context.Background(), "welcome", w.Revision); err != nil {
+		t.Fatal("inactive output interfered", err)
+	}
+	count := len(runner.inputs)
+	if _, err = s.BuildOutput(context.Background(), "welcome", w.Revision, "book", "print", "en"); err == nil {
+		t.Fatal("ambiguous file compiled")
+	}
+	if len(runner.inputs) != count {
+		t.Fatal("runner invoked on unresolved conditions")
+	}
+	if _, err = s.Export("welcome", w.Revision); err == nil {
+		t.Fatal("export hid an unresolved variant")
+	}
+}
+func TestResourceFolderMovesRoundTripThroughBuildAndExport(t *testing.T) {
+	store, _ := workspace.Open(t.TempDir())
+	runner := &captureRunner{}
+	s := New(store, runner)
+	var encoded bytes.Buffer
+	if err := png.Encode(&encoded, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
+		t.Fatal(err)
+	}
+	asset, err := s.UploadAsset("figure.png", encoded.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, _ := s.Workspace()
+	w.Templates[0].Folders = []workspace.AssetFolder{{ID: "en", Name: "en", Tags: []string{"language:en"}}, {ID: "figures", Name: "figures", ParentID: "en"}}
+	w.Templates[0].AssetFolders = map[string]string{asset.ID: "figures"}
+	w.Books[0].Entries[0].Sections[0].Document.Content = append(w.Books[0].Entries[0].Sections[0].Document.Content, workspace.Node{Type: "figure", Attrs: &workspace.Attributes{AssetID: asset.ID, Width: 80}})
+	w, err = s.Save(w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Build(context.Background(), "welcome", w.Revision); err != nil {
+		t.Fatal(err)
+	}
+	path := "Sources/Folders/en/figures/" + asset.ID
+	if !bytes.Equal(runner.input.Files[path], encoded.Bytes()) {
+		t.Fatal("build lost organized resource")
+	}
+	if !bytes.Contains(runner.input.Files["Languages/en/Sections/body.tex"], []byte(path)) {
+		t.Fatal("figure reference was not remapped")
+	}
+	archiveData, err := s.Export("welcome", w.Revision)
+	if err != nil {
+		t.Fatal(err)
+	}
+	archive, _ := zip.NewReader(bytes.NewReader(archiveData), int64(len(archiveData)))
+	found := false
+	for _, file := range archive.File {
+		if file.Name == path {
+			found = true
+		}
+		if file.Name == "Sources/Images/"+asset.ID {
+			t.Fatal("export duplicated organized resource")
+		}
+	}
+	if !found {
+		t.Fatal("export omitted organized resource")
+	}
+}

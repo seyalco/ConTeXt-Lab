@@ -38,3 +38,6 @@ Formula, symbol and MetaPost components emit definitions in their respective set
 `cover` and `template-cover` build targets generate cover-only wrappers, without content pages. The latter uses template cover/author defaults. Main book builds use the entry's cover fields and book author. PDFs are stored separately per target, entry and profile.
 
 `project.json` is export metadata, not a complete editable workspace or an implemented import protocol. The canonical editable state is schema v2 `workspace.json`. v0.3 schema v1 data is migrated into an `original` entry/profile without guessing its language, preserving setup verbatim and raw or structured content. Before first save, exact v1 bytes are backed up. Unversioned Rust data and arbitrary external projects require explicit migration.
+
+
+Custom cover fields are optional `fields` maps on template cover defaults and entry covers. Defaults are merged with per-entry values (including empty overrides), sorted and TeX-escaped into `\setvariables[labcover]` immediately before `\LabCover`. The template reads these variables in its design source. Keys are safe identifiers of at most 64 characters; up to 32 fields per cover and 4096 UTF-8 bytes per value. Existing fixed cover arguments remain supported.

@@ -1484,3 +1484,186 @@ pre {
     flex-basis: auto;
   }
 }
+
+/* Workspaces follow Sections / Setups / Sources. */
+.world-nav {
+  display: grid;
+  gap: 8px;
+  margin: 22px 0;
+}
+.world-nav button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  padding: 12px 9px;
+  text-align: start;
+}
+.world-nav button.active {
+  background: var(--soft);
+  border-color: #d4e1d5;
+}
+.world-nav strong,
+.world-nav small {
+  display: block;
+}
+.world-nav strong {
+  font-size: 14px;
+}
+.world-nav small {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.world-nav code {
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-size: 9px;
+}
+.world-icon {
+  font-size: 22px;
+  color: var(--green);
+}
+.world-note {
+  padding: 15px 6px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.world-note strong {
+  color: var(--ink);
+}
+.template-steps {
+  margin-bottom: 24px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: white;
+}
+.template-steps .workflow-label {
+  margin: 0 0 14px;
+}
+.template-steps nav {
+  display: flex;
+  overflow-x: auto;
+  gap: 10px;
+  padding: 3px 3px 12px;
+}
+.template-steps .workflow-row {
+  flex: 0 0 165px;
+  min-width: 0;
+  background: var(--cream);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.template-steps .nav-item {
+  width: 100%;
+  min-height: 98px;
+  padding: 12px;
+  display: block;
+  text-align: start;
+  border-radius: 9px;
+}
+.template-steps .nav-item > span {
+  display: inline-grid;
+  margin-inline-end: 8px;
+}
+.template-steps .nav-item small {
+  display: block;
+  margin-top: 10px;
+  line-height: 1.5;
+}
+.template-steps .step-tools {
+  justify-content: flex-end;
+  padding: 2px 7px 7px;
+}
+.template-steps .add-step-label {
+  max-width: 260px;
+  margin: 10px 0 0;
+}
+.language-tabs,
+.output-tabs {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 12px;
+  margin-bottom: 18px;
+}
+.language-tabs .entry-name {
+  width: auto;
+  white-space: nowrap;
+  padding: 10px 18px;
+  border-radius: 8px;
+}
+.language-tabs .entry-name.active {
+  background: var(--soft);
+}
+.output-tabs .tab {
+  white-space: nowrap;
+  padding: 10px 16px;
+}
+.output-tabs .tab.active {
+  background: var(--soft);
+  border-radius: 8px;
+}
+.custom-cover-fields {
+  display: grid;
+  gap: 12px;
+  margin: 16px 0;
+}
+.custom-field-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.custom-field-heading code {
+  color: var(--green);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 700px) {
+  .workflow-sidebar > nav.world-nav {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    max-height: none;
+    overflow: visible;
+  }
+  .world-nav button {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 10px;
+    gap: 6px;
+  }
+  .world-nav code {
+    margin-inline-start: 0;
+  }
+  .world-nav small {
+    font-size: 10px;
+  }
+  .world-nav strong {
+    font-size: 12px;
+  }
+  .world-icon {
+    font-size: 18px;
+  }
+  .template-steps {
+    padding: 12px;
+  }
+  .workflow-sidebar .world-nav {
+    margin: 14px 0;
+  }
+  .world-note {
+    display: none;
+  }
+}
+.template-steps .nav-item {
+  font-size: 12px;
+}
+.template-steps .nav-item small {
+  font-size: 11px;
+}

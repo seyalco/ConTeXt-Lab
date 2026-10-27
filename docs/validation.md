@@ -15,3 +15,10 @@ Exact Go-generated project files were reconstructed inside the offline MCP job w
 The Persian test used the actual `persianPreset` output, canonical font resource paths and structured text exported by Go. Test fonts were supplied only to the isolated job, not bundled in the repository. This is representative coverage, not a guarantee for every font/emoji or every AdvancedKit source tree. Temporary download URLs are not persisted here.
 
 Local rootless Podman compilation, authenticated network hosting and in-app AI/MCP execution remain unverified or unimplemented as described in README.
+
+
+## Workspace navigation redesign
+
+The production frontend build, Go race tests and vet, and nine browser workflows passed for the workspace redesign on 2026-10-27. Tests cover the three left-navigation workspaces, horizontal template stages, independent language and output-size tabs, resource insertion returning to Writing, custom cover defaults and per-language persistence, and narrow/RTL layouts. Go tests verify escaped custom values, inherited defaults, independent entry exports, template-only preview defaults and rejection of unsafe field keys.
+
+The exact generated nested cover project, including custom institution/link fields and a proportional layout, compiled with the remote LMTX engine and its one-page PDF was rendered and visually inspected. This does not verify local Podman provisioning or a visual drag-and-drop cover designer; cover layout is still edited as ConTeXt source. Assets supports the existing raster/font/reference types, not arbitrary external files.

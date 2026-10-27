@@ -167,3 +167,27 @@ func TestLegacyMigrationPreservesContentAndBacksUpExactBytes(t *testing.T) {
 		})
 	}
 }
+
+func TestCustomCoverFieldsAreEscapedAndLanguageSpecific(t *testing.T) {
+	w := multilingualProject()
+	w.Templates[0].CoverDefaults.Fields = map[string]string{"institution": "Template institute", "link": "Default link"}
+	w.Books[0].Entries[0].Cover = Cover{Enabled: true, Fields: map[string]string{"institution": "English & 50%"}}
+	w.Books[0].Entries[1].Cover = Cover{Enabled: true, Fields: map[string]string{"institution": "Persian institute"}}
+	if err := w.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	p := StandardProject(w.Books[0], w.Templates[0], "book")
+	en := string(p.Files["Languages/en/Sections/cover.tex"])
+	fa := string(p.Files["Languages/fa/Sections/cover.tex"])
+	if !strings.Contains(en, `\setvariables[labcover][institution={English \letterampersand{} 50\letterpercent{}}]`) || !strings.Contains(en, "Default link") || strings.Contains(en, "Persian institute") || !strings.Contains(fa, "Persian institute") {
+		t.Fatal(en, fa)
+	}
+	p = StandardProject(w.Books[0], w.Templates[0], "template-cover")
+	if !strings.Contains(string(p.Files["Languages/en/Sections/cover.tex"]), "Template institute") {
+		t.Fatal("preview used author values")
+	}
+	w.Books[0].Entries[0].Cover.Fields["bad]key"] = "no"
+	if err := w.Validate(); err == nil {
+		t.Fatal("accepted unsafe cover key")
+	}
+}

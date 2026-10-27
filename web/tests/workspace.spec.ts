@@ -58,22 +58,18 @@ test("Template stages publish commands and support several output sizes", async 
   page,
 }) => {
   await page.goto("/");
-  await page
-    .getByRole("button", { name: "Template Studio", exact: true })
-    .click();
+  await page.getByRole("button", { name: /Templates/, exact: false }).click();
   await page
     .getByLabel("Add template stage", { exact: true })
     .selectOption("formulas");
   await page.getByRole("button", { name: "Add formula", exact: true }).click();
   await page.getByLabel("formula name", { exact: true }).fill("Energy formula");
-  await page.getByRole("button", { name: "Writing", exact: true }).click();
+  await page.getByRole("button", { name: /Writing/, exact: false }).click();
   await page
     .getByLabel("Insert template command", { exact: true })
     .selectOption({ label: "Energy formula" });
   await expect(page.locator(".doc-component")).toHaveText("Energy formula");
-  await page
-    .getByRole("button", { name: "Template Studio", exact: true })
-    .click();
+  await page.getByRole("button", { name: /Templates/, exact: false }).click();
   await page
     .getByRole("button", { name: /Page sizes Output profiles/ })
     .click();
@@ -92,7 +88,7 @@ test("Template stages publish commands and support several output sizes", async 
     .getByLabel("Height for Pocket edition", { exact: true })
     .fill("190");
   await save(page);
-  await page.getByRole("button", { name: "Writing", exact: true }).click();
+  await page.getByRole("button", { name: /Writing/, exact: false }).click();
   await expect(
     page
       .getByLabel("Current output", { exact: true })
@@ -107,9 +103,7 @@ test("Language entries have independent pages and exported folders", async ({
   page,
 }) => {
   await page.goto("/");
-  await page
-    .getByRole("button", { name: "Template Studio", exact: true })
-    .click();
+  await page.getByRole("button", { name: /Templates/, exact: false }).click();
   await page
     .getByRole("button", { name: /Languages Available writing entry points/ })
     .click();
@@ -121,7 +115,7 @@ test("Language entries have independent pages and exported folders", async ({
   await page
     .getByLabel("Direction for فارسی", { exact: true })
     .selectOption("rtl");
-  await page.getByRole("button", { name: "Writing", exact: true }).click();
+  await page.getByRole("button", { name: /Writing/, exact: false }).click();
   await page
     .getByLabel("Add language entry", { exact: true })
     .selectOption({ label: "فارسی" });
@@ -162,21 +156,27 @@ test("Image and source insertion return to the current page without exposing set
 }) => {
   await page.goto("/");
   await page
-    .getByRole("button", { name: "Files & media", exact: true })
+    .getByRole("navigation", { name: "Workspace", exact: true })
+    .getByRole("button", { name: /Assets/ })
     .click();
   await page
-    .getByLabel("Upload image", { exact: true })
-    .setInputFiles({
-      name: "test.png",
-      mimeType: "image/png",
-      buffer: Buffer.from(image, "base64"),
-    });
+    .getByRole("button", { name: "Files & media", exact: true })
+    .click();
+  await page.getByLabel("Upload image", { exact: true }).setInputFiles({
+    name: "test.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(image, "base64"),
+  });
   await page.getByRole("button", { name: /test.png/ }).click();
   await page.getByLabel("Figure caption", { exact: true }).fill("A 50% image");
   await page
     .getByRole("button", { name: "Insert figure in book", exact: true })
     .click();
   await expect(page.locator(".doc-figure img")).toBeVisible();
+  await page
+    .getByRole("navigation", { name: "Workspace", exact: true })
+    .getByRole("button", { name: /Assets/ })
+    .click();
   await page
     .getByRole("button", { name: "Books & sources", exact: true })
     .click();
@@ -206,31 +206,25 @@ test("Font attachments and a Persian language definition belong to the template"
   font.writeUInt32BE(28, 20);
   font.writeUInt32BE(4, 24);
   await page.goto("/");
-  await page
-    .getByRole("button", { name: "Template Studio", exact: true })
-    .click();
+  await page.getByRole("button", { name: /Templates/, exact: false }).click();
   await page
     .getByRole("button", { name: /Fonts Typography and emoji/ })
     .click();
-  await page
-    .getByLabel("Upload font", { exact: true })
-    .setInputFiles({
-      name: "Fixture Persian.ttf",
-      mimeType: "font/ttf",
-      buffer: font,
-    });
+  await page.getByLabel("Upload font", { exact: true }).setInputFiles({
+    name: "Fixture Persian.ttf",
+    mimeType: "font/ttf",
+    buffer: font,
+  });
   await expect(
     page
       .locator(".font-item strong")
       .filter({ hasText: "Fixture Persian.ttf" }),
   ).toBeVisible();
-  await page
-    .getByLabel("Upload font", { exact: true })
-    .setInputFiles({
-      name: "Fixture Emoji.ttf",
-      mimeType: "font/ttf",
-      buffer: font,
-    });
+  await page.getByLabel("Upload font", { exact: true }).setInputFiles({
+    name: "Fixture Emoji.ttf",
+    mimeType: "font/ttf",
+    buffer: font,
+  });
   await expect(
     page.locator(".font-item strong").filter({ hasText: "Fixture Emoji.ttf" }),
   ).toBeVisible();
@@ -256,7 +250,7 @@ test("Font attachments and a Persian language definition belong to the template"
     page.getByLabel("Language code for فارسی", { exact: true }),
   ).toHaveValue("fa");
   await save(page);
-  await page.getByRole("button", { name: "Writing", exact: true }).click();
+  await page.getByRole("button", { name: /Writing/, exact: false }).click();
   await expect(
     page.locator(".entry-name").filter({ hasText: "فارسی" }),
   ).toHaveCount(1);
@@ -267,9 +261,7 @@ test("Cover template preview is a separate design workspace", async ({
   page,
 }) => {
   await page.goto("/");
-  await page
-    .getByRole("button", { name: "Template Studio", exact: true })
-    .click();
+  await page.getByRole("button", { name: /Templates/, exact: false }).click();
   await page
     .getByRole("button", {
       name: /Cover design Cover defaults and presentation/,
@@ -320,12 +312,91 @@ test("Writing and template views fit a narrow viewport and RTL interface", async
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
-  await page
-    .getByRole("button", { name: "Template Studio", exact: true })
-    .click();
+  await page.getByRole("button", { name: /Templates/, exact: false }).click();
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
+  const stageButton = page
+    .getByLabel("Template workflow", { exact: true })
+    .locator(".nav-item")
+    .first();
+  expect(
+    await stageButton.evaluate((el) =>
+      parseFloat(getComputedStyle(el).fontSize),
+    ),
+  ).toBeGreaterThanOrEqual(12);
+});
+
+test("Workspace worlds, horizontal template stages and custom cover values persist", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const worlds = page.getByRole("navigation", {
+    name: "Workspace",
+    exact: true,
+  });
+  await worlds.getByRole("button", { name: /Templates/ }).click();
+  const workflow = page.getByLabel("Template workflow", { exact: true });
+  const buttons = workflow
+    .getByRole("navigation", { name: "Template stages" })
+    .locator(".nav-item");
+  const first = await buttons.nth(0).boundingBox();
+  const second = await buttons.nth(1).boundingBox();
+  expect(
+    first && second && Math.abs(first.y - second.y) < 2 && second.x > first.x,
+  ).toBeTruthy();
+  await workflow
+    .getByRole("button", { name: /Cover design Cover defaults/ })
+    .click();
+  await page
+    .getByLabel("New cover field key", { exact: true })
+    .fill("institution");
+  await page
+    .getByRole("button", { name: "Add cover field", exact: true })
+    .click();
+  await page
+    .getByLabel("Cover field institution", { exact: true })
+    .fill("Template institute");
+  await worlds.getByRole("button", { name: /Writing/ }).click();
+  await expect(
+    page.getByLabel("Template workflow", { exact: true }),
+  ).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Book & cover details", exact: true })
+    .click();
+  await expect(
+    page.getByLabel("Cover field institution", { exact: true }),
+  ).toHaveValue("Template institute");
+  await page
+    .getByLabel("Cover field institution", { exact: true })
+    .fill("Author institute & research");
+  await save(page);
+  await page.reload();
+  await page
+    .getByRole("button", { name: "Book & cover details", exact: true })
+    .click();
+  await expect(
+    page.getByLabel("Cover field institution", { exact: true }),
+  ).toHaveValue("Author institute & research");
+  await worlds.getByRole("button", { name: /Assets/ }).click();
+  await expect(page.getByLabel("Upload image", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("navigation", { name: "Language pages" }),
+  ).toHaveCount(0);
+});
+
+test("Returning from Assets restores the writing page", async ({ page }) => {
+  await page.goto("/");
+  const worlds = page.getByRole("navigation", {
+    name: "Workspace",
+    exact: true,
+  });
+  await worlds.getByRole("button", { name: /Assets/ }).click();
+  await worlds.getByRole("button", { name: /Writing/ }).click();
+  await expect(
+    page.getByRole("textbox", { name: "Book content", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Upload image", { exact: true })).toHaveCount(0);
 });

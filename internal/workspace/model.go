@@ -69,12 +69,13 @@ type Section struct {
 	Source   string `json:"source,omitempty"`
 }
 type Cover struct {
-	Enabled  bool   `json:"enabled"`
-	Title    string `json:"title"`
-	Subtitle string `json:"subtitle"`
-	Author   string `json:"author"`
-	Date     string `json:"date"`
-	ImageID  string `json:"image_id,omitempty"`
+	Fields   map[string]string `json:"fields,omitempty"`
+	Enabled  bool              `json:"enabled"`
+	Title    string            `json:"title"`
+	Subtitle string            `json:"subtitle"`
+	Author   string            `json:"author"`
+	Date     string            `json:"date"`
+	ImageID  string            `json:"image_id,omitempty"`
 }
 type SetupFiles struct {
 	Layout     string `json:"layout"`
@@ -247,6 +248,9 @@ func (w Workspace) Validate() error {
 		if len(t.AuthorDefaults.Name) > 1000 || len(t.AuthorDefaults.Organization) > 1000 || len(t.AuthorDefaults.Email) > 500 || len(t.CoverDefaults.Title) > 1000 || len(t.CoverDefaults.Subtitle) > 2000 || len(t.CoverDefaults.Author) > 1000 || len(t.CoverDefaults.Date) > 200 {
 			return errors.New("template metadata field is too long")
 		}
+		if err := validateCoverFields(t.CoverDefaults.Fields); err != nil {
+			return err
+		}
 		if t.CoverDefaults.ImageID != "" && !assetPattern.MatchString(t.CoverDefaults.ImageID) {
 			return errors.New("invalid default cover image")
 		}
@@ -376,6 +380,9 @@ func (w Workspace) Validate() error {
 			entryLanguages[entry.LanguageID] = true
 			if entry.ID == b.EntryID {
 				selectedEntry = true
+			}
+			if err := validateCoverFields(entry.Cover.Fields); err != nil {
+				return err
 			}
 			if entry.Cover.ImageID != "" && !assetPattern.MatchString(entry.Cover.ImageID) {
 				return errors.New("invalid cover image")
@@ -660,6 +667,22 @@ func validateComponents(n *Node, ids map[string]bool) error {
 	for _, child := range n.Content {
 		if err := validateComponents(&child, ids); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// Custom cover values are author text; only template setup may contain TeX.
+func validateCoverFields(fields map[string]string) error {
+	if len(fields) > 32 {
+		return errors.New("at most 32 custom cover fields are supported")
+	}
+	for key, value := range fields {
+		if !ValidID(key) {
+			return errors.New("cover field keys must be filesystem-safe identifiers")
+		}
+		if len(value) > 4096 {
+			return errors.New("custom cover field is too long")
 		}
 	}
 	return nil

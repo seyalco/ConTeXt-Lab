@@ -22,6 +22,7 @@ export interface Section {
   source?: string;
 }
 export interface Cover {
+  fields?: Record<string, string>;
   enabled: boolean;
   title: string;
   subtitle: string;

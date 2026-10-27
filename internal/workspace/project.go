@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 )
 
@@ -104,7 +105,23 @@ func StandardProject(b Book, t Template, target string) Project {
 			if cover.ImageID != "" {
 				image = "\\externalfigure[Sources/Images/" + cover.ImageID + "][width=.65\\textwidth,height=.35\\textheight,keepaspectratio]"
 			}
-			files["Languages/"+entry.ID+"/Sections/cover.tex"] = []byte("\\LabCover{" + EscapeTeX(title) + "}{" + EscapeTeX(cover.Subtitle) + "}{" + EscapeTeX(by) + "}{" + EscapeTeX(cover.Date) + "}{" + image + "}\n")
+			fields := make(map[string]string)
+			for k, v := range t.CoverDefaults.Fields {
+				fields[k] = v
+			}
+			for k, v := range cover.Fields {
+				fields[k] = v
+			}
+			keys := make([]string, 0, len(fields))
+			for k := range fields {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			var variables strings.Builder
+			for _, k := range keys {
+				fmt.Fprintf(&variables, "\\setvariables[labcover][%s={%s}]\n", k, EscapeTeX(fields[k]))
+			}
+			files["Languages/"+entry.ID+"/Sections/cover.tex"] = []byte(variables.String() + "\\LabCover{" + EscapeTeX(title) + "}{" + EscapeTeX(cover.Subtitle) + "}{" + EscapeTeX(by) + "}{" + EscapeTeX(cover.Date) + "}{" + image + "}\n")
 		}
 		sections := []string{}
 		if !coverOnly {

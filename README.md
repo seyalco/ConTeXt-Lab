@@ -2,15 +2,17 @@
 
 A browser-based writing and template workspace built with **Go + TypeScript**. The interface is React, with ProseMirror for structured writing and CodeMirror for source editing. The compiled interface is embedded into the Go executable; Node.js is a build-time dependency, not a runtime requirement.
 
-## Version 0.5: writing pages, designing templates
+## Writing, Templates and Assets
 
 **Writing** is a page tree, inspired by LeafWiki. Create and title pages, move them into reading order, and write in Text-maker. Every page becomes its own file in the active language's `Sections` folder. Books & sources, Files & media, and book/cover details are separate writing tabs. Writing does not expose font or page-size code.
 
-**Template Studio** has an ordered, configurable stage list. Add, hide and reorder languages, page sizes, typography, author defaults, cover design, symbols, formulas, MetaPost drawings, reference commands and template resources. These stages build the template; they are not steps imposed on authors. Hiding a stage preserves its definitions. Formula, symbol and MetaPost components immediately become available in the text-maker's **Insert template command** menu. Pages store stable component IDs, so changing the definition updates their generated output.
+**Templates** has a horizontal, configurable stage rail above the design editor. The persistent left navigation separates Writing (Sections), Templates (Setups), and Assets (Sources); project structure and Instructions are secondary tools. Language tabs appear in Writing and output-size tabs in Templates. Add, hide and reorder languages, page sizes, typography, author defaults, cover design, symbols, formulas, MetaPost drawings, reference commands and template resources. These stages build the template; they are not steps imposed on authors. Hiding a stage preserves its definitions. Formula, symbol and MetaPost components immediately become available in the text-maker's **Insert template command** menu. Pages store stable component IDs, so changing the definition updates their generated output.
 
 Define several languages in a template, then add independent writing entries to a book. Each entry has its own page tree, cover content and `Languages/<entry>/Sections` directory. Template setup and resources remain shared. Define several named output profiles (A4, A5, Letter or custom millimetres) for the same content. Select an entry/profile to build; exports contain every variant.
 
 Exports follow a documented standard: `Setups`, `Sources`, per-language `Sections`, and `Variants`. See [the project format](docs/project-format.md). This follows StarterKit/AdvancedKit's separation of concerns without claiming to open every existing ConTeXt project unchanged. Legacy v0.3 workspaces migrate on load; their exact original JSON is backed up before the first save. Arbitrary external projects need an explicit reviewed migration, guided by [the repository migration skill](skills/context-project-migration/SKILL.md).
+
+**Custom covers:** add named fields in the Cover design stage (for example `institution` or `link`). Authors fill the generated fields independently for each language under Book & cover details. Template defaults are inherited until overridden, including an explicitly blank value. Read custom values using `\getvariable{labcover}{institution}` in the unrestricted cover source. The five-argument `LabCover` command remains compatible. Use `\paperwidth`, `\paperheight`, `\textwidth`, `em` and `ex` for proportional layouts; inspect each output size for overflow. Assets currently supports PNG/JPEG images, TTF/OTF fonts and reference records; it is not yet an arbitrary-file manager.
 
 Other implemented features include uploaded PNG/JPEG figures, TTF/OTF font attachments, an AdvancedKit-derived Persian/emoji preset, per-book footnote references, separate cover previews, generated-file inspection, ZIP exports, atomic revision-checked saves, and isolated Podman builds. Previous successful PDFs are retained separately for each book/entry/output/preview target.
 
@@ -108,3 +110,4 @@ Images are limited to 5 MiB and 20 megapixels; font uploads to 5 MiB. The shared
 Repository-local AI guidance is in [the Persian skill](skills/context-persian/SKILL.md), linked to [AdvancedKit's canonical skill](https://github.com/seyalco/ConTeXt-AdvancedKit/blob/main/skills/context-persian/SKILL.md). These are instructions for agents reading the source, not automatically installed personal ChatGPT skills.
 
 See [architecture](docs/architecture.md) and [development roadmap](docs/roadmap.md).
+

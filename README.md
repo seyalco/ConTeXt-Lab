@@ -5,13 +5,17 @@ A browser-based writing and template workspace built with **Go + TypeScript**. T
 ## Current capabilities
 
 - Multiple books, independent reusable templates, and editable skill instructions.
+- Working **Books & sources** and **Files & media** tabs: per-book source records, footnote citations, PNG/JPEG upload and figure insertion with captions/width.
+- Template Studio font uploads (TTF/OTF), explicit font attachments, and a separate Persian + emoji starter adapted from ConTeXt-AdvancedKit.
+- Portable ZIP export with separate `main.tex`, `setup.tex`, `content.tex` and required resource files. Structured books include referenced images and attached fonts; source books include the shared asset library because arbitrary TeX may select files dynamically.
+- Restoration of the last successful PDF after reopening a book, and explicit engine file/line diagnostics when present.
 - A writing mode for chapters, sections, paragraphs, bold/italic text, quotations, and undo/redo. The document tree is stored separately from template setup and exported to ConTeXt with text escaping.
 - A separate source-book mode for unrestricted ConTeXt, Lua and MetaPost content. Raw source is preserved; the app does not attempt lossless conversion of arbitrary TeX into visual content.
 - Read-only generated ConTeXt, PDF preview, and bounded build diagnostics.
 - Explicit saves (Ctrl/Cmd+S), atomic file replacement, and revision checks that reject conflicting edits from another tab.
 - Container-based compilation through rootless Podman, with a deadline, cancellation, no network, read-only container root, and CPU/memory/PID limits. A failed build retains the previous successful PDF.
 
-This is a local, single-user development preview. AI providers, MCP, image generation, media/reference/font libraries, custom template components, template versions/migrations, and authenticated LAN/VPS access are **not implemented yet**. The application reports these limits explicitly. The old Rust prototype is superseded; its unversioned data format is not a compatibility contract.
+This is a local, single-user development preview. AI providers, an in-app MCP connection/server, image generation, formal bibliography styles, arbitrary project-file management, custom template components, template versions/migrations, and authenticated LAN/VPS access are **not implemented yet**. The application reports these limits explicitly. The old Rust prototype is superseded; its unversioned data format is not a compatibility contract.
 
 ## Build and run
 
@@ -92,6 +96,16 @@ npm --prefix web exec -- playwright install chromium
 npm --prefix web run test:e2e
 ```
 
-Browser tests start an isolated Go server and use a temporary data directory. Go runner tests use an explicit fake Podman executable; they do **not** prove that real ConTeXt/PDF rendering works. Actual engine/container integration remains to be verified on Linux.
+Browser tests start an isolated Go server and use a temporary data directory. Go runner tests use an explicit fake Podman executable; they do **not** prove that real ConTeXt/PDF rendering works. The generated document, split-file export, MetaPost smoke input and AdvancedKit-derived Persian/emoji setup have been compiled through the user-provided LMTX MCP and representative PDFs visually checked. This validates the exported inputs; local Podman/image provisioning remains unverified in this environment.
+
+## Persian, emoji and resource workflow
+
+In **Template Studio**, upload a Persian font such as AdvancedKit's `m-Vazirmatn_wght.ttf` and optionally its `m-Twemoji.Mozilla.ttf`. Open **Persian + emoji starter (AdvancedKit)**, select the font files, and create a separate Persian template. Choose that template for a book. Fonts are copied into the isolated build and ZIP export; they do not need to be installed on the host.
+
+For a custom template, attach the required fonts and reference their displayed exact generated filenames with `file:` in setup. The starter follows AdvancedKit's Persian font features, variable weights, bidi and color-emoji fallback. A compatible variable Persian font is needed for its weight mappings; it does not guarantee all fonts or all emoji sequences work. Fonts retain their own licenses and are not bundled with the application.
+
+Images are limited to 5 MiB and 20 megapixels; font uploads to 5 MiB. The shared library is limited to 100 assets / 50 MiB. Font upload validates SFNT structure and table bounds; glyph interpretation is left to the isolated engine. There is no asset deletion, font editing or automatic licensing/attribution collection yet. Preserve the appropriate license notices when sharing an export.
+
+Repository-local AI guidance is in [the Persian skill](skills/context-persian/SKILL.md), linked to [AdvancedKit's canonical skill](https://github.com/seyalco/ConTeXt-AdvancedKit/blob/main/skills/context-persian/SKILL.md). These are instructions for agents reading the source, not automatically installed personal ChatGPT skills.
 
 See [architecture](docs/architecture.md) and [development roadmap](docs/roadmap.md).

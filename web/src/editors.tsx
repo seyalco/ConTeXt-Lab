@@ -1,5 +1,5 @@
 import { messages as m } from "./messages";
-import { useEffect, useRef } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import { EditorState as CodeState } from "@codemirror/state";
 import { EditorView as CodeView } from "@codemirror/view";
 import { basicSetup } from "codemirror";
@@ -18,20 +18,57 @@ import { history, undo, redo } from "prosemirror-history";
 import type { DocumentNode } from "./types";
 
 const schema = new Schema({
-  nodes: basicSchema.spec.nodes.remove("image"),
+  nodes: basicSchema.spec.nodes.remove("image").append({
+    figure: {
+      group: "block",
+      atom: true,
+      draggable: true,
+      attrs: { asset_id: {}, caption: { default: "" }, width: { default: 80 } },
+      toDOM(node) {
+        return [
+          "figure",
+          { class: "doc-figure" },
+          [
+            "img",
+            {
+              src: "/api/assets/" + encodeURIComponent(node.attrs.asset_id),
+              alt: node.attrs.caption || "Figure",
+              style: `width:${Number(node.attrs.width)}%`,
+            },
+          ],
+          ["figcaption", {}, node.attrs.caption || "Figure"],
+        ];
+      },
+    },
+    citation: {
+      inline: true,
+      group: "inline",
+      atom: true,
+      marks: "",
+      attrs: { reference_id: {} },
+      toDOM(node) {
+        return [
+          "span",
+          { class: "doc-citation", "data-reference": node.attrs.reference_id },
+          "[source]",
+        ];
+      },
+    },
+  }),
   marks: basicSchema.spec.marks.remove("link"),
 });
-export function SourceEditor({
-  value,
-  onChange,
-  readOnly = false,
-  label,
-}: {
-  value: string;
-  onChange?: (value: string) => void;
-  readOnly?: boolean;
-  label: string;
-}) {
+export interface SourceHandle {
+  insert(text: string): void;
+}
+export const SourceEditor = forwardRef<
+  SourceHandle,
+  {
+    value: string;
+    onChange?: (value: string) => void;
+    readOnly?: boolean;
+    label: string;
+  }
+>(function SourceEditor({ value, onChange, readOnly = false, label }, ref) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<CodeView | null>(null);
   const changed = useRef(onChange);
@@ -68,15 +105,33 @@ export function SourceEditor({
         changes: { from: 0, to: editor.state.doc.length, insert: value },
       });
   }, [value]);
+  useImperativeHandle(
+    ref,
+    () => ({
+      insert(text) {
+        const editor = view.current;
+        if (editor && !readOnly) {
+          const selection = editor.state.selection.main;
+          editor.dispatch({
+            changes: { from: selection.from, to: selection.to, insert: text },
+            selection: { anchor: selection.from + text.length },
+          });
+          editor.focus();
+        }
+      },
+    }),
+    [readOnly],
+  );
   return <div className="source-editor" ref={host} />;
+});
+export interface WritingHandle {
+  insertFigure(id: string, caption: string, width: number): void;
+  insertCitation(id: string): void;
 }
-export function WritingEditor({
-  value,
-  onChange,
-}: {
-  value: DocumentNode;
-  onChange: (value: DocumentNode) => void;
-}) {
+export const WritingEditor = forwardRef<
+  WritingHandle,
+  { value: DocumentNode; onChange: (value: DocumentNode) => void }
+>(function WritingEditor({ value, onChange }, ref) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const changed = useRef(onChange);
@@ -135,6 +190,38 @@ export function WritingEditor({
       );
     }
   }, [value]);
+  useImperativeHandle(
+    ref,
+    () => ({
+      insertFigure(id, caption, width) {
+        const editor = view.current;
+        if (editor) {
+          editor.dispatch(
+            editor.state.tr
+              .replaceSelectionWith(
+                schema.nodes.figure.create({ asset_id: id, caption, width }),
+              )
+              .scrollIntoView(),
+          );
+          editor.focus();
+        }
+      },
+      insertCitation(id) {
+        const editor = view.current;
+        if (editor) {
+          editor.dispatch(
+            editor.state.tr
+              .replaceSelectionWith(
+                schema.nodes.citation.create({ reference_id: id }),
+              )
+              .scrollIntoView(),
+          );
+          editor.focus();
+        }
+      },
+    }),
+    [],
+  );
   function execute(command: Command) {
     const editor = view.current;
     if (editor) {
@@ -201,4 +288,4 @@ export function WritingEditor({
       <div ref={host} className="writing-editor" />
     </>
   );
-}
+});

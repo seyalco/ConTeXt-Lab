@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -23,8 +24,12 @@ type Result struct {
 	Log     string
 	PDF     []byte
 }
+type Input struct {
+	Source string
+	Assets map[string][]byte
+}
 type Runner interface {
-	Build(context.Context, string) (Result, error)
+	Build(context.Context, Input) (Result, error)
 }
 type Podman struct {
 	Image      string
@@ -58,7 +63,7 @@ func (w *tailWriter) String() string {
 	defer w.mu.Unlock()
 	return strings.ToValidUTF8(string(w.data), "�")
 }
-func (p Podman) Build(parent context.Context, source string) (Result, error) {
+func (p Podman) Build(parent context.Context, input Input) (Result, error) {
 	if p.Image == "" || strings.HasPrefix(p.Image, "-") {
 		return Result{}, errors.New("configure CONTEXT_LAB_IMAGE with a trusted, locally available ConTeXt image before building")
 	}
@@ -81,8 +86,21 @@ func (p Podman) Build(parent context.Context, source string) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	if err = os.WriteFile(filepath.Join(job, "document.tex"), []byte(source), 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(job, "document.tex"), []byte(input.Source), 0600); err != nil {
 		return Result{}, err
+	}
+	total := 0
+	for name, data := range input.Assets {
+		if !validAssetName(name) || len(data) > 5<<20 {
+			return Result{}, errors.New("invalid build asset")
+		}
+		total += len(data)
+		if total > 50<<20 || len(input.Assets) > 100 {
+			return Result{}, errors.New("build assets exceed limits")
+		}
+		if err = os.WriteFile(filepath.Join(job, name), data, 0600); err != nil {
+			return Result{}, err
+		}
 	}
 	random := make([]byte, 16)
 	if _, err = rand.Read(random); err != nil {
@@ -135,3 +153,7 @@ func (p Podman) Build(parent context.Context, source string) (Result, error) {
 	}
 	return Result{Success: true, Log: log.String(), PDF: pdf}, nil
 }
+
+var assetNamePattern = regexp.MustCompile(`^[a-f0-9]{32}\.(png|jpg|ttf|otf)$`)
+
+func validAssetName(name string) bool { return assetNamePattern.MatchString(name) }

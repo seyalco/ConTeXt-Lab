@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"os"
 
+	"github.com/seyalco/ConTeXt-Lab/internal/media"
+	"strconv"
 	"strings"
 
 	"github.com/seyalco/ConTeXt-Lab/internal/app"
@@ -31,8 +33,12 @@ func New(service *app.Service, assets fs.FS, authority, devOrigin string) http.H
 	mux.HandleFunc("POST /api/build", s.compile)
 	mux.HandleFunc("GET /api/source/{id}", s.source)
 	mux.HandleFunc("GET /api/pdf/{id}", s.pdf)
+	mux.HandleFunc("GET /api/assets", s.listAssets)
+	mux.HandleFunc("POST /api/assets", s.uploadAsset)
+	mux.HandleFunc("GET /api/assets/{id}", s.asset)
+	mux.HandleFunc("GET /api/export/{id}", s.export)
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, map[string]string{"status": "ok", "backend": "go", "version": "0.2.0"})
+		writeJSON(w, map[string]string{"status": "ok", "backend": "go", "version": "0.3.0"})
 	})
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/") {
@@ -170,4 +176,77 @@ func (s *Server) pdf(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/pdf")
 	http.ServeContent(w, r, id+".pdf", info.ModTime(), f)
+}
+
+func (s *Server) listAssets(w http.ResponseWriter, r *http.Request) {
+	assets, err := s.service.Assets()
+	if err != nil {
+		http.Error(w, "Cannot read media library", 500)
+		return
+	}
+	writeJSON(w, assets)
+}
+func (s *Server) uploadAsset(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, media.MaxFileBytes+(64<<10))
+	if err := r.ParseMultipartForm(1 << 20); err != nil {
+		http.Error(w, "Upload a PNG, JPEG, TTF, or OTF file up to 5 MiB", 400)
+		return
+	}
+	defer r.MultipartForm.RemoveAll()
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		http.Error(w, "An asset file is required", 400)
+		return
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, media.MaxFileBytes+1))
+	if err != nil {
+		http.Error(w, "Cannot read upload", 400)
+		return
+	}
+	result, err := s.service.UploadAsset(header.Filename, data)
+	if err != nil {
+		http.Error(w, err.Error(), 400)
+		return
+	}
+	writeJSON(w, result)
+}
+func (s *Server) asset(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	data, err := s.service.Asset(id)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	mime := "image/png"
+	if strings.HasSuffix(id, ".ttf") {
+		mime = "font/ttf"
+	}
+	if strings.HasSuffix(id, ".otf") {
+		mime = "font/otf"
+	}
+	if strings.HasSuffix(id, ".jpg") {
+		mime = "image/jpeg"
+	}
+	w.Header().Set("Content-Type", mime)
+	_, _ = w.Write(data)
+}
+func (s *Server) export(w http.ResponseWriter, r *http.Request) {
+	revision, err := strconv.ParseUint(r.URL.Query().Get("revision"), 10, 64)
+	if err != nil {
+		http.Error(w, "A saved workspace revision is required", 400)
+		return
+	}
+	data, err := s.service.Export(r.PathValue("id"), revision)
+	if errors.Is(err, workspace.ErrConflict) {
+		http.Error(w, err.Error(), 409)
+		return
+	}
+	if err != nil {
+		http.Error(w, err.Error(), 400)
+		return
+	}
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", `attachment; filename="context-lab-project.zip"`)
+	_, _ = w.Write(data)
 }

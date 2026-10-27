@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"image"
+	"image/png"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -21,8 +24,8 @@ type fakeRunner struct {
 	source string
 }
 
-func (f *fakeRunner) Build(_ context.Context, source string) (build.Result, error) {
-	f.source = source
+func (f *fakeRunner) Build(_ context.Context, input build.Input) (build.Result, error) {
+	f.source = input.Source
 	return build.Result{Success: !f.fail, Log: "test runner", PDF: []byte("%PDF-1.7 test fixture")}, nil
 }
 func fixture(t *testing.T) (http.Handler, *fakeRunner) {
@@ -127,5 +130,46 @@ func TestGuardsAndEmbeddedUI(t *testing.T) {
 	h.ServeHTTP(out, r)
 	if out.Code != 400 {
 		t.Fatal("accepted non-JSON content type")
+	}
+}
+
+func TestImageUploadAndRetrieval(t *testing.T) {
+	h, _ := fixture(t)
+	var imageData bytes.Buffer
+	if err := png.Encode(&imageData, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
+		t.Fatal(err)
+	}
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	part, err := form.CreateFormFile("file", "book.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = part.Write(imageData.Bytes())
+	if err = form.Close(); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest("POST", "http://127.0.0.1:3321/api/assets", &body)
+	req.Header.Set("Content-Type", form.FormDataContentType())
+	out := httptest.NewRecorder()
+	h.ServeHTTP(out, req)
+	if out.Code != 200 {
+		t.Fatal(out.Body.String())
+	}
+	var asset struct {
+		ID string `json:"id"`
+	}
+	if err = json.Unmarshal(out.Body.Bytes(), &asset); err != nil {
+		t.Fatal(err)
+	}
+	got := call(h, "GET", "/api/assets/"+asset.ID, nil)
+	if got.Code != 200 || got.Header().Get("Content-Type") != "image/png" || !bytes.Equal(got.Body.Bytes(), imageData.Bytes()) {
+		t.Fatal("image retrieval mismatch")
+	}
+	if got = call(h, "GET", "/api/assets", nil); got.Code != 200 || !strings.Contains(got.Body.String(), "book.png") {
+		t.Fatal(got.Body.String())
+	}
+	if got = call(h, "GET", "/api/export/welcome?revision=0", nil); got.Code != 200 || got.Header().Get("Content-Type") != "application/zip" {
+		t.Fatal(got.Body.String())
 	}
 }

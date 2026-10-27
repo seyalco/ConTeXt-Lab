@@ -2,7 +2,16 @@ import { messages as m } from "./messages";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { json, payload, request } from "./api";
-import { SourceEditor, WritingEditor } from "./editors";
+import {
+  SourceEditor,
+  WritingEditor,
+  type SourceHandle,
+  type WritingHandle,
+} from "./editors";
+import { FontsPanel } from "./FontsPanel";
+import { persianPreset } from "./persianPreset";
+import { MediaPanel } from "./MediaPanel";
+import { ReferencesPanel } from "./ReferencesPanel";
 import {
   emptyDocument,
   type Book,
@@ -11,6 +20,7 @@ import {
   type Skill,
   type Template,
   type Workspace,
+  type Asset,
 } from "./types";
 
 type Section = "writing" | "templates" | "skills";
@@ -77,7 +87,18 @@ export function App() {
   const [bookID, setBookID] = useState("");
   const [templateID, setTemplateID] = useState("");
   const [skillID, setSkillID] = useState("");
-  const [tab, setTab] = useState<"write" | "source">("write");
+  const [tab, setTab] = useState<"write" | "source" | "references" | "media">(
+    "write",
+  );
+  const writer = useRef<WritingHandle>(null);
+  const rawEditor = useRef<SourceHandle>(null);
+  const [assets, setAssets] = useState<Asset[]>([]);
+  const [exporting, setExporting] = useState(false);
+  useEffect(() => {
+    json<Asset[]>("/api/assets")
+      .then(setAssets)
+      .catch((error) => setToast(errorText(error)));
+  }, []);
   const [source, setSource] = useState("");
   const [sourceLoading, setSourceLoading] = useState(false);
   const [toast, setToast] = useState("");
@@ -229,6 +250,69 @@ export function App() {
       setBuilding(false);
     }
   }
+  async function uploadImage(file: File) {
+    if (file.size > 5 * 1024 * 1024)
+      throw new Error("Choose a file smaller than 5 MiB.");
+    const data = new FormData();
+    data.append("file", file);
+    const asset = await json<Asset>("/api/assets", {
+      method: "POST",
+      body: data,
+    });
+    setAssets((old) => [...old, asset]);
+  }
+  function insertFigure(asset: Asset, caption: string, width: number) {
+    setTab("write");
+    requestAnimationFrame(() => {
+      if (book?.mode === "structured")
+        writer.current?.insertFigure(asset.id, caption, width);
+      else {
+        const map: Record<string, string> = {
+          "\\": "\\letterbackslash{}",
+          "{": "\\letterleftbrace{}",
+          "}": "\\letterrightbrace{}",
+          "%": "\\letterpercent{}",
+          "#": "\\letterhash{}",
+          _: "\\letterunderscore{}",
+          $: "\\letterdollar{}",
+          "&": "\\letterampersand{}",
+          "^": "\\letterhat{}",
+          "~": "\\lettertilde{}",
+        };
+        const safe = caption.replace(/[\\{}%#_$&^~]/g, (c) => map[c]);
+        rawEditor.current?.insert(
+          `\n\\placefigure[here]{${safe}}{\\externalfigure[${asset.id}][width=${(width / 100).toFixed(2)}\\textwidth]}\n`,
+        );
+      }
+    });
+  }
+  function insertCitation(id: string) {
+    setTab("write");
+    requestAnimationFrame(() => writer.current?.insertCitation(id));
+  }
+  async function exportProject() {
+    setExporting(true);
+    try {
+      await save();
+      if (changes.current !== saved.current)
+        throw new Error("Save the latest edits before exporting.");
+      const response = await request(
+        `/api/export/${bookID}?revision=${live.current!.revision}`,
+      );
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "context-lab-project.zip";
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      setToast(errorText(error));
+    } finally {
+      setExporting(false);
+    }
+  }
   async function showSource() {
     const id = bookID;
     setSourceLoading(true);
@@ -245,6 +329,28 @@ export function App() {
       setSourceLoading(false);
     }
   }
+  useEffect(() => {
+    if (!bookID) return;
+    let active = true;
+    void fetch(`/api/pdf/${bookID}`, { method: "HEAD" })
+      .then((response) => {
+        if (active && response.ok)
+          setResults((old) => ({
+            ...old,
+            [bookID]: old[bookID] || {
+              success: true,
+              log: "",
+              pdf_url: `/api/pdf/${bookID}`,
+              message:
+                "Last successful PDF. Build again to include your latest edits.",
+            },
+          }));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [bookID]);
   function newBook(mode: Book["mode"]) {
     const id = uid();
     change((w) => ({
@@ -271,6 +377,22 @@ export function App() {
       templates: [
         ...w.templates,
         { id, name: "Untitled template", setup: "\\setuppapersize[A5]\n" },
+      ],
+    }));
+    setTemplateID(id);
+  }
+  function newPersianTemplate(main: string, emoji: string) {
+    const id = uid();
+    change((w) => ({
+      ...w,
+      templates: [
+        ...w.templates,
+        {
+          id,
+          name: "Persian book",
+          setup: persianPreset(main, emoji),
+          assets: [...new Set([main, ...(emoji ? [emoji] : [])])],
+        },
       ],
     }));
     setTemplateID(id);
@@ -398,6 +520,13 @@ export function App() {
                     <div className="action-group">
                       <button
                         className="button secondary"
+                        disabled={exporting || saving}
+                        onClick={() => void exportProject()}
+                      >
+                        {exporting ? "Exporting…" : "Export project"}
+                      </button>
+                      <button
+                        className="button secondary"
                         onClick={() => newBook("source")}
                       >
                         {m.newSourceBook}
@@ -490,11 +619,38 @@ export function App() {
                         >
                           {m.generated}
                         </button>
-                        <span className="tab muted">
-                          Sources & media · planned
-                        </span>
+                        <button
+                          className={`tab${tab === "references" ? " active" : ""}`}
+                          onClick={() => setTab("references")}
+                        >
+                          Books & sources
+                        </button>
+                        <button
+                          className={`tab${tab === "media" ? " active" : ""}`}
+                          onClick={() => setTab("media")}
+                        >
+                          Files & media
+                        </button>
                       </div>
-                      {tab === "source" ? (
+                      <div hidden={tab !== "write"}>
+                        {book.mode === "structured" ? (
+                          <WritingEditor
+                            key={bookID}
+                            ref={writer}
+                            value={book.document!}
+                            onChange={(document) => editBook({ document })}
+                          />
+                        ) : (
+                          <SourceEditor
+                            key={bookID}
+                            ref={rawEditor}
+                            label="ConTeXt content"
+                            value={book.body}
+                            onChange={(body) => editBook({ body })}
+                          />
+                        )}
+                      </div>
+                      {tab === "source" && (
                         <>
                           <div className="editor-toolbar">
                             <span>
@@ -508,18 +664,23 @@ export function App() {
                             readOnly
                           />
                         </>
-                      ) : book.mode === "structured" ? (
-                        <WritingEditor
-                          key={bookID}
-                          value={book.document!}
-                          onChange={(document) => editBook({ document })}
+                      )}
+                      {tab === "references" && (
+                        <ReferencesPanel
+                          references={book.references || []}
+                          onChange={(references) => editBook({ references })}
+                          onInsert={insertCitation}
+                          canInsert={book.mode === "structured"}
                         />
-                      ) : (
-                        <SourceEditor
-                          key={bookID}
-                          label="ConTeXt content"
-                          value={book.body}
-                          onChange={(body) => editBook({ body })}
+                      )}
+                      {tab === "media" && (
+                        <MediaPanel
+                          assets={assets.filter((a) =>
+                            a.media_type.startsWith("image/"),
+                          )}
+                          onUpload={uploadImage}
+                          onInsert={insertFigure}
+                          onError={setToast}
                         />
                       )}
                       <div className="editor-footer">
@@ -540,6 +701,18 @@ export function App() {
                         : result?.message ||
                           "Build your book to see the finished PDF."}
                     </div>
+                    {!!result?.diagnostics?.length && (
+                      <ul className="diagnostics">
+                        {result.diagnostics.map((d, i) => (
+                          <li key={i}>
+                            <strong>
+                              {d.file}:{d.line}
+                            </strong>{" "}
+                            {d.message}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                     {result?.log && (
                       <details open={!result.success}>
                         <summary>Build log</summary>
@@ -614,6 +787,17 @@ export function App() {
                       Changes affect books using this template after their next
                       build.
                     </p>
+                    <FontsPanel
+                      key={`fonts-${templateID}`}
+                      fonts={assets.filter((a) =>
+                        a.media_type.startsWith("font/"),
+                      )}
+                      attached={template.assets || []}
+                      onUpload={uploadImage}
+                      onAttach={(assets) => editTemplate({ assets })}
+                      onCreate={newPersianTemplate}
+                      onError={setToast}
+                    />
                     <SourceEditor
                       key={templateID}
                       label="Template setup"

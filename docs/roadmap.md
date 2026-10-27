@@ -6,12 +6,15 @@
 - Structured writing and independent raw-source books; explicit content/design separation.
 - Shared application operations and replaceable compiler runner.
 - Validated, versioned local persistence with conflict detection.
-- Isolated build invocation, PDF retention, diagnostics and initial automated tests.
+- Isolated build invocation, PDF retention/restoration, explicit engine diagnostics and automated tests.
+- Source records and footnote citations, media upload, figure insertion, template font attachments and project ZIP export.
+- AdvancedKit-derived Persian/emoji starter and repository-local skills with a reproducible specimen generator.
+- Real LMTX MCP verification of exported source, split-file resources, MetaPost and representative Persian/color-emoji text.
 
 ## Next: a complete local writing loop
 
-- Validate a real ConTeXt/LMTX image and representative output fixtures, including MetaFun and Persian typography.
-- Sources/references, figures, media, fonts, tables and project files.
+- Validate local rootless Podman image provisioning and add regression rendering fixtures. Remote MCP tests do not establish this runtime path.
+- Formal bibliography styles, tables, additional media formats and arbitrary project files; asset lifecycle/deletion and richer font management.
 - Template package manifest with components that can be inserted into the writing view.
 - Template version pinning, migration previews, backups and rollback.
 - Useful file/line build diagnostics and cancellation from the interface.

@@ -14,17 +14,26 @@ const MaxBytes = 4 << 20
 // Body is canonical only for source-mode books.
 // Document is the canonical content of a structured book; generated TeX is derived.
 type Book struct {
-	ID         string `json:"id"`
-	Title      string `json:"title"`
-	Body       string `json:"body"`
-	TemplateID string `json:"template_id"`
-	Mode       string `json:"mode,omitempty"`
-	Document   *Node  `json:"document,omitempty"`
+	ID         string      `json:"id"`
+	Title      string      `json:"title"`
+	Body       string      `json:"body"`
+	TemplateID string      `json:"template_id"`
+	Mode       string      `json:"mode,omitempty"`
+	Document   *Node       `json:"document,omitempty"`
+	References []Reference `json:"references,omitempty"`
+}
+type Reference struct {
+	ID     string `json:"id"`
+	Title  string `json:"title"`
+	Author string `json:"author"`
+	Year   string `json:"year"`
+	URL    string `json:"url"`
 }
 type Template struct {
-	ID    string `json:"id"`
-	Name  string `json:"name"`
-	Setup string `json:"setup"`
+	ID     string   `json:"id"`
+	Name   string   `json:"name"`
+	Setup  string   `json:"setup"`
+	Assets []string `json:"assets,omitempty"`
 }
 type Skill struct {
 	ID           string `json:"id"`
@@ -47,7 +56,11 @@ type Node struct {
 	Marks   []Mark      `json:"marks,omitempty"`
 }
 type Attributes struct {
-	Level int `json:"level,omitempty"`
+	Level       int    `json:"level,omitempty"`
+	AssetID     string `json:"asset_id,omitempty"`
+	Caption     string `json:"caption,omitempty"`
+	Width       int    `json:"width,omitempty"`
+	ReferenceID string `json:"reference_id,omitempty"`
 }
 type Mark struct {
 	Type string `json:"type"`
@@ -100,6 +113,16 @@ func (w Workspace) Validate() error {
 			return err
 		}
 		templates[t.ID] = true
+		if len(t.Assets) > 20 {
+			return errors.New("a template can attach up to 20 fonts")
+		}
+		attached := map[string]bool{}
+		for _, id := range t.Assets {
+			if !fontAssetPattern.MatchString(id) || attached[id] {
+				return errors.New("invalid or duplicate template font")
+			}
+			attached[id] = true
+		}
 	}
 	for _, s := range w.Skills {
 		if err := add(s.ID); err != nil {
@@ -112,6 +135,19 @@ func (w Workspace) Validate() error {
 		}
 		if !templates[b.TemplateID] {
 			return errors.New("a book references a missing template")
+		}
+		refs := map[string]bool{}
+		if len(b.References) > 500 {
+			return errors.New("too many book references")
+		}
+		for _, r := range b.References {
+			if !ValidID(r.ID) || refs[r.ID] || strings.TrimSpace(r.Title) == "" {
+				return errors.New("references require a unique ID and a title")
+			}
+			refs[r.ID] = true
+		}
+		if err := validateReferences(b.Document, refs); err != nil {
+			return err
 		}
 		switch b.Mode {
 		case "source":
@@ -149,6 +185,14 @@ func validateNode(n Node, parent string, depth int, count *int) error {
 	case "text":
 		if !inline || n.Text == "" || len(n.Content) > 0 {
 			return errors.New("invalid text node")
+		}
+	case "citation":
+		if !inline || parent == "code_block" || n.Attrs == nil || !ValidID(n.Attrs.ReferenceID) || len(n.Content) > 0 {
+			return errors.New("invalid citation")
+		}
+	case "figure":
+		if (parent != "doc" && parent != "blockquote") || n.Attrs == nil || !assetPattern.MatchString(n.Attrs.AssetID) || n.Attrs.Width < 10 || n.Attrs.Width > 100 || len(n.Content) > 0 || len(n.Attrs.Caption) > 2000 {
+			return errors.New("invalid figure")
 		}
 	case "hard_break":
 		if !inline || len(n.Content) > 0 {
@@ -189,13 +233,44 @@ func validateNode(n Node, parent string, depth int, count *int) error {
 	return nil
 }
 
+var fontAssetPattern = regexp.MustCompile(`^[a-f0-9]{32}\.(ttf|otf)$`)
+var assetPattern = regexp.MustCompile(`^[a-f0-9]{32}\.(png|jpg)$`)
+
+func validateReferences(node *Node, refs map[string]bool) error {
+	if node == nil {
+		return nil
+	}
+	if node.Type == "citation" && (node.Attrs == nil || !refs[node.Attrs.ReferenceID]) {
+		return errors.New("a citation references a missing source")
+	}
+	for _, child := range node.Content {
+		if err := validateReferences(&child, refs); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+func FigureIDs(n *Node) []string {
+	if n == nil {
+		return nil
+	}
+	var ids []string
+	if n.Type == "figure" && n.Attrs != nil {
+		ids = append(ids, n.Attrs.AssetID)
+	}
+	for _, c := range n.Content {
+		ids = append(ids, FigureIDs(&c)...)
+	}
+	return ids
+}
+
 var texEscaper = strings.NewReplacer("\\", `\letterbackslash{}`, "{", `\letterleftbrace{}`, "}", `\letterrightbrace{}`, "%", `\letterpercent{}`, "#", `\letterhash{}`, "_", `\letterunderscore{}`, "$", `\letterdollar{}`, "&", `\letterampersand{}`, "^", `\letterhat{}`, "~", `\lettertilde{}`)
 
 func EscapeTeX(s string) string { return texEscaper.Replace(s) }
-func nodeTeX(n Node) string {
+func nodeTeX(n Node, refs map[string]Reference) string {
 	var content strings.Builder
 	for _, child := range n.Content {
-		content.WriteString(nodeTeX(child))
+		content.WriteString(nodeTeX(child, refs))
 	}
 	text := content.String()
 	switch n.Type {
@@ -222,6 +297,22 @@ func nodeTeX(n Node) string {
 		return "\\" + command + "{" + text + "}\n\n"
 	case "blockquote":
 		return "\\startnarrower\n" + text + "\\stopnarrower\n\n"
+	case "citation":
+		r := refs[n.Attrs.ReferenceID]
+		text := r.Author
+		if r.Year != "" {
+			text += " (" + r.Year + ")"
+		}
+		if text != "" {
+			text += ". "
+		}
+		text += r.Title
+		if r.URL != "" {
+			text += ". " + r.URL
+		}
+		return "\\footnote{" + EscapeTeX(text) + "}"
+	case "figure":
+		return fmt.Sprintf("\\placefigure[here]{%s}{\\externalfigure[%s][width=%.2f\\textwidth]}\n\n", EscapeTeX(n.Attrs.Caption), n.Attrs.AssetID, float64(n.Attrs.Width)/100)
 	case "hard_break":
 		return "\\crlf\n"
 	case "horizontal_rule":
@@ -233,7 +324,11 @@ func nodeTeX(n Node) string {
 }
 func Content(b Book) string {
 	if b.Mode == "structured" && b.Document != nil {
-		return nodeTeX(*b.Document)
+		refs := map[string]Reference{}
+		for _, r := range b.References {
+			refs[r.ID] = r
+		}
+		return nodeTeX(*b.Document, refs)
 	}
 	return b.Body
 }

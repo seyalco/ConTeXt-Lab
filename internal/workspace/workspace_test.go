@@ -108,3 +108,21 @@ func TestStructuredExportEscapesTextAndPreservesRawSource(t *testing.T) {
 		t.Fatal("raw source was altered")
 	}
 }
+
+func TestFiguresAndReferences(t *testing.T) {
+	w := Default()
+	b := &w.Books[0]
+	b.References = []Reference{{ID: "source-1", Title: `A {book}`, Author: "Someone", Year: "2026", URL: "https://example.com/50%"}}
+	b.Document = &Node{Type: "doc", Content: []Node{{Type: "paragraph", Content: []Node{{Type: "text", Text: "A claim"}, {Type: "citation", Attrs: &Attributes{ReferenceID: "source-1"}}}}, {Type: "figure", Attrs: &Attributes{AssetID: "11111111111111111111111111111111.png", Caption: "50% {growth}", Width: 80}}}}
+	if err := w.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	source := Source(*b, w.Templates[0])
+	if !strings.Contains(source, `\footnote{Someone (2026). A \letterleftbrace{}book\letterrightbrace{}`) || !strings.Contains(source, `width=0.80\textwidth`) {
+		t.Fatal(source)
+	}
+	b.References = nil
+	if err := w.Validate(); err == nil {
+		t.Fatal("accepted missing citation target")
+	}
+}

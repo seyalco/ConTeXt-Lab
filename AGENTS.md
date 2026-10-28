@@ -2,7 +2,7 @@
 
 The product separates author content from template design. Keep business operations in `internal/app`, with HTTP and future AI/MCP adapters calling the same operations. Keep host compilation out of the HTTP layer and never run author TeX directly on the host.
 
-For Persian, mixed-direction text, fonts, emoji, media, reference resources or portable exports, read `skills/context-persian/SKILL.md` and the linked AdvancedKit workflow before changing setup. Add tested, reusable discoveries to those guides; do not silently depend on a developer's system fonts or local paths.
+For Persian, mixed-direction text, fonts, emoji, media, reference resources or portable exports, read `skills/fa/SKILL.md` and the linked AdvancedKit workflow before changing setup. Add tested, reusable discoveries to those guides; do not silently depend on a developer's system fonts or local paths.
 
 Run relevant checks for a change:
 
@@ -17,4 +17,4 @@ Use the exact generated source for real-engine checks and render the resulting P
 
 The default local address is http://127.0.0.1:3321. A repository skill is agent guidance in this checkout, not an automatically installed personal ChatGPT skill.
 
-For external project migrations, read `skills/context-project-migration/SKILL.md` and `docs/project-format.md`. Template stages belong exclusively to Template Studio. Writing uses independent language entries and ordered pages.
+For external project migrations, read `skills/SKILL.md` and `docs/project-format.md`. Template stages belong exclusively to Template Studio. Writing uses independent language entries and ordered pages.

@@ -1,3 +1,4 @@
+import { newTagID } from "./tagPaths";
 import { useState } from "react";
 import type {
   Asset,
@@ -240,7 +241,7 @@ export function OutputsPanel({
         <button
           className="button secondary"
           onClick={() => {
-            const id = crypto.randomUUID();
+            const id = newTagID("output_" + (template.outputs.length + 1), template);
             onChange([
               ...template.outputs,
               { id, name: "New output", paper_size: "A5", layout: "" },
@@ -382,7 +383,7 @@ export function ComponentsPanel({
           <p className="helper">
             Define reusable {names[kind].toLowerCase()} for this template, then
             insert them from the text-maker. Content stores an identifier; the
-            definition stays in Setups.
+            definition stays in setups/.
           </p>
         </div>
         <button

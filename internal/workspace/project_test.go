@@ -29,30 +29,30 @@ func TestStandardProjectLanguageAndOutputIsolation(t *testing.T) {
 			t.Fatalf("invalid generated path %s", path)
 		}
 	}
-	if strings.Contains(p.Main, "Languages/fa/") || !strings.Contains(p.Main, "Languages/en/Sections/body.tex") {
+	if strings.Contains(p.Main, "section/fa/") || !strings.Contains(p.Main, "section/en/body.tex") {
 		t.Fatal("selected entry leaked another language", p.Main)
 	}
-	if !strings.Contains(string(p.Files["Languages/fa/Sections/intro.tex"]), "PERSIAN_BODY_ONLY") {
+	if !strings.Contains(string(p.Files["section/fa/intro.tex"]), "PERSIAN_BODY_ONLY") {
 		t.Fatal("missing independent language page")
 	}
-	for _, name := range []string{"Setups/layout.tex", "Setups/typography.tex", "Sources/references.json", "Variants/fa/print/main.tex"} {
+	for _, name := range []string{"setups/layout.tex", "setups/typography.tex", "sources/references.json", "targets/fa--print.tex"} {
 		if _, ok := p.Files[name]; !ok {
 			t.Fatal("missing", name)
 		}
 	}
-	if !strings.Contains(string(p.Files["Variants/en/print/Setups/layout.tex"]), `\setuppapersize[A4]`) || !strings.Contains(string(p.Files["Variants/en/pocket/Setups/layout.tex"]), "width=120mm,height=190mm") {
+	if !strings.Contains(string(p.Files["setups/print/output.tex"]), `\setuppapersize[A4]`) || !strings.Contains(string(p.Files["setups/pocket/output.tex"]), "width=120mm,height=190mm") {
 		t.Fatal("profile sizes not independent")
 	}
-	if strings.Contains(string(p.Files["Setups/layout.tex"]), "BODY_ONLY") {
+	if strings.Contains(string(p.Files["setups/layout.tex"]), "BODY_ONLY") {
 		t.Fatal("content mixed with setup")
 	}
 	b.EntryID = "fa"
 	b.OutputID = "pocket"
 	p = StandardProject(b, design, "book")
-	if strings.Contains(p.Main, "Languages/en/") || !strings.Contains(p.Main, "Variants/fa/pocket/Setups/layout.tex") {
+	if strings.Contains(p.Main, "section/en/") || !strings.Contains(p.Main, "setups/pocket/output.tex") {
 		t.Fatal("wrong selected variant")
 	}
-	for _, bad := range []string{"../main.tex", "Languages/../Sections/x.tex", "Variants/en/../../main.tex", "Sources/Images/evil.svg", "Setups/unknown.tex"} {
+	for _, bad := range []string{"../main.tex", "section/../x.tex", "Variants/en/../../main.tex", "sources/images/evil.svg", "setups/unknown.tex"} {
 		if ValidProjectFile(bad) {
 			t.Fatal("unsafe path", bad)
 		}
@@ -75,7 +75,7 @@ func TestCoverPreviewExcludesBodyAndUsesTemplateDefaults(t *testing.T) {
 		if target == "template-cover" {
 			title = "Template cover"
 		}
-		if !strings.Contains(string(p.Files["Languages/en/Sections/cover.tex"]), title) {
+		if !strings.Contains(string(p.Files["section/en/cover.tex"]), title) {
 			t.Fatal("wrong cover fields")
 		}
 		if strings.Contains(p.Main, "Sections/body.tex") {
@@ -91,8 +91,8 @@ func TestComponentsKeepDefinitionOutsideSections(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := StandardProject(w.Books[0], w.Templates[0], "book")
-	body := string(p.Files["Languages/en/Sections/body.tex"])
-	if strings.Contains(body, "mc^2") || !strings.Contains(body, `\getvalue{lab:component:energy}`) || !strings.Contains(string(p.Files["Setups/formulas.tex"]), "mc^2") {
+	body := string(p.Files["section/en/body.tex"])
+	if strings.Contains(body, "mc^2") || !strings.Contains(body, `\getvalue{lab:component:energy}`) || !strings.Contains(string(p.Files["setups/formulas.tex"]), "mc^2") {
 		t.Fatal("component definitions mixed with content")
 	}
 	w.Templates[0].Components = nil
@@ -177,13 +177,13 @@ func TestCustomCoverFieldsAreEscapedAndLanguageSpecific(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := StandardProject(w.Books[0], w.Templates[0], "book")
-	en := string(p.Files["Languages/en/Sections/cover.tex"])
-	fa := string(p.Files["Languages/fa/Sections/cover.tex"])
+	en := string(p.Files["section/en/cover.tex"])
+	fa := string(p.Files["section/fa/cover.tex"])
 	if !strings.Contains(en, `\setvariables[labcover][institution={English \letterampersand{} 50\letterpercent{}}]`) || !strings.Contains(en, "Default link") || strings.Contains(en, "Persian institute") || !strings.Contains(fa, "Persian institute") {
 		t.Fatal(en, fa)
 	}
 	p = StandardProject(w.Books[0], w.Templates[0], "template-cover")
-	if !strings.Contains(string(p.Files["Languages/en/Sections/cover.tex"]), "Template institute") {
+	if !strings.Contains(string(p.Files["section/en/cover.tex"]), "Template institute") {
 		t.Fatal("preview used author values")
 	}
 	w.Books[0].Entries[0].Cover.Fields["bad]key"] = "no"

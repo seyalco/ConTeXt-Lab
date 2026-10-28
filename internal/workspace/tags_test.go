@@ -30,17 +30,17 @@ func TestConditionalVersionsSelectOneFileAndSpecificCombinations(t *testing.T) {
 			t.Fatal("invalid generated path", name)
 		}
 	}
-	fa := string(p.Files["Variants/fa/reading/main.tex"])
-	if !strings.Contains(fa, "Variants/fa/reading/Setups/variant-direction.tex") || strings.Contains(fa, "input Setups/cover.tex") || strings.Contains(fa, "input Setups/files/audience.tex") {
+	fa := string(p.Files["targets/fa--reading.tex"])
+	if !strings.Contains(fa, "setups/fa/direction.tex") || strings.Contains(fa, "input setups/cover.tex") || strings.Contains(fa, "input setups/files/audience.tex") {
 		t.Fatal("shared and selected versions mixed", fa)
 	}
-	if !strings.Contains(string(p.Files["Variants/fa/reading/Setups/variant-cover.tex"]), "SPECIFIC_COVER") || strings.Contains(string(p.Files["Variants/fa/reading/Setups/variant-cover.tex"]), "COMMON_COVER") {
+	if !strings.Contains(string(p.Files["setups/fa-reading/cover.tex"]), "SPECIFIC_COVER") || strings.Contains(string(p.Files["setups/fa-reading/cover.tex"]), "COMMON_COVER") {
 		t.Fatal("wrong specificity or shared leak")
 	}
-	if !strings.Contains(string(p.Files["Variants/en/pocket/main.tex"]), "input Setups/cover.tex") {
+	if !strings.Contains(string(p.Files["targets/en--pocket.tex"]), "input setups/cover.tex") {
 		t.Fatal("shared fallback was not used")
 	}
-	if !strings.Contains(string(p.Files["Variants/fa/reading/Setups/files/audience.tex"]), "TEACHER_ONLY") {
+	if !strings.Contains(string(p.Files["setups/files/teacher/audience.tex"]), "TEACHER_ONLY") {
 		t.Fatal("custom category ignored")
 	}
 	design.FileVariants["cover"] = design.FileVariants["cover"][:2]
@@ -82,20 +82,20 @@ func TestOrganizedFoldersRemapReferencesAndFollowConditions(t *testing.T) {
 	if p.Err != nil {
 		t.Fatal(p.Err)
 	}
-	fa := string(p.Files["Variants/fa/reading/Setups/resources.tex"])
-	en := string(p.Files["Variants/en/reading/Setups/resources.tex"])
-	if !strings.Contains(fa, "Sources/Folders/fa/figures") || strings.Contains(en, "Sources/Folders/fa") || strings.Contains(fa, "Sources/Folders/print") {
+	fa := string(p.Files["setups/fa-reading/resources.tex"])
+	en := string(p.Files["setups/en-reading/resources.tex"])
+	if !strings.Contains(fa, "sources/folders/fa/figures") || strings.Contains(en, "sources/folders/fa") || strings.Contains(fa, "sources/folders/print") {
 		t.Fatal("folder conditions ignored", fa, en)
 	}
-	old := "Sources/Images/" + image
+	old := "sources/images/" + image
 	p.Files[old] = []byte("image")
-	p.Files["Setups/components.tex"] = []byte(`\externalfigure[` + old + `]`)
+	p.Files["setups/components.tex"] = []byte(`\externalfigure[` + old + `]`)
 	p = OrganizeResources(p, *d)
-	next := "Sources/Folders/fa/figures/" + image
+	next := "sources/folders/fa/figures/" + image
 	if _, ok := p.Files[old]; ok {
 		t.Fatal("resource was duplicated")
 	}
-	if string(p.Files[next]) != "image" || !strings.Contains(string(p.Files["Setups/components.tex"]), next) {
+	if string(p.Files[next]) != "image" || !strings.Contains(string(p.Files["setups/components.tex"]), next) {
 		t.Fatal("resource move broke references")
 	}
 	for path := range p.Files {
@@ -112,7 +112,7 @@ func TestOrganizedFoldersRemapReferencesAndFollowConditions(t *testing.T) {
 	if w.Validate() == nil {
 		t.Fatal("cycle accepted")
 	}
-	for _, path := range []string{"Sources/Folders/../a.png", "Setups/files/../../evil.tex", "Variants/en/print/Setups/files/../x.tex"} {
+	for _, path := range []string{"sources/folders/../a.png", "setups/files/../../evil.tex", "Variants/en/print/setups/files/../x.tex"} {
 		if ValidProjectFile(path) {
 			t.Fatal("traversal accepted", path)
 		}

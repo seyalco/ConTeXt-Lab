@@ -81,7 +81,7 @@ func TestSourceBuildAndFailedBuildKeepsPDF(t *testing.T) {
 	if result.Code != 200 {
 		t.Fatal(result.Body.String())
 	}
-	if !strings.Contains(string(runner.files["Languages/en/Sections/body.tex"]), "Your words belong here") {
+	if !strings.Contains(string(runner.files["section/en/body.tex"]), "Your words belong here") {
 		t.Fatal("runner received wrong snapshot")
 	}
 	pdf := call(h, "GET", "/api/pdf/welcome", nil)

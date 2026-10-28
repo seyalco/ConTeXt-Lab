@@ -85,13 +85,13 @@ func TestExplicitEngineDiagnostics(t *testing.T) {
 
 func TestRunnerCreatesStandardDirectories(t *testing.T) {
 	exe := script(t, `for arg in "$@"; do case "$arg" in *:/work:rw,Z) work="${arg%:/work:rw,Z}";; esac; done
-[ -f "$work/Setups/layout.tex" ] || exit 4
-[ -f "$work/Languages/fa/Sections/intro.tex" ] || exit 5
-[ -f "$work/Variants/fa/print/Setups/layout.tex" ] || exit 6
+[ -f "$work/setups/layout.tex" ] || exit 4
+[ -f "$work/section/fa/intro.tex" ] || exit 5
+[ -f "$work/setups/print/output.tex" ] || exit 6
 printf '%%PDF-1.7\nfixture\n' > "$work/document.pdf"
 `)
 	p := Podman{Image: "fixture", Executable: exe}
-	result, err := p.Build(context.Background(), Input{Source: "test", Files: map[string][]byte{"Setups/layout.tex": {}, "Languages/fa/Sections/intro.tex": []byte("content"), "Variants/fa/print/Setups/layout.tex": []byte("layout")}})
+	result, err := p.Build(context.Background(), Input{Source: "test", Files: map[string][]byte{"setups/layout.tex": {}, "section/fa/intro.tex": []byte("content"), "setups/print/output.tex": []byte("layout")}})
 	if err != nil || !result.Success {
 		t.Fatal("nested project failed", err, result.Log)
 	}

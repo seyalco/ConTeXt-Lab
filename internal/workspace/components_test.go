@@ -19,13 +19,13 @@ func TestTemplateComponentsSeparateAuthorTextFromDefinitions(t *testing.T) {
 	if p.Err != nil {
 		t.Fatal(p.Err)
 	}
-	body := string(p.Files["Languages/en/Sections/body.tex"])
+	body := string(p.Files["section/en/body.tex"])
 	for _, text := range []string{`\LabChapter{`, `\LabBold{A 50\letterpercent{} phrase}`, `\getvalue{lab:component:note}{\LabItalic{Safe \letterampersand{} editable}}`, `\getvalue{lab:component:stamp}`} {
 		if !strings.Contains(body, text) {
 			t.Fatal("missing template binding", text, body)
 		}
 	}
-	if !strings.Contains(string(p.Files["Setups/general.tex"]), `\subject{#1}`) || !strings.Contains(string(p.Files["Setups/text-components.tex"]), `#1{\startframedtext #1\stopframedtext}`) {
+	if !strings.Contains(string(p.Files["setups/general.tex"]), `\subject{#1}`) || !strings.Contains(string(p.Files["setups/text-components.tex"]), `#1{\startframedtext #1\stopframedtext}`) {
 		t.Fatal("missing runtime definitions")
 	}
 	if strings.Contains(body, "framed") || strings.Contains(body, "subject") {
@@ -33,7 +33,7 @@ func TestTemplateComponentsSeparateAuthorTextFromDefinitions(t *testing.T) {
 	}
 	design.GeneralComponents[0].Source = `\underbar{#1}`
 	updated := StandardProject(w.Books[0], *design, "book")
-	if string(updated.Files["Languages/en/Sections/body.tex"]) != body || !strings.Contains(string(updated.Files["Setups/general.tex"]), `\underbar{#1}`) {
+	if string(updated.Files["section/en/body.tex"]) != body || !strings.Contains(string(updated.Files["setups/general.tex"]), `\underbar{#1}`) {
 		t.Fatal("template edit did not preserve symbolic author content")
 	}
 	for path := range p.Files {

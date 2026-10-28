@@ -19,12 +19,12 @@ func (t Template) FolderPath(id string) string {
 }
 func (t Template) AssetPath(id string) string {
 	if folder := t.AssetFolders[id]; folder != "" {
-		return "Sources/Folders/" + t.FolderPath(folder) + "/" + id
+		return "sources/folders/" + t.FolderPath(folder) + "/" + id
 	}
 	if fontAssetPattern.MatchString(id) {
-		return "Sources/Fonts/" + id
+		return "sources/fonts/" + id
 	}
-	return "Sources/Images/" + id
+	return "sources/images/" + id
 }
 func validateScopes(t Template, languages map[string]bool) error {
 	if len(t.Folders) > 50 || len(t.AssetFolders) > 100 {
@@ -83,9 +83,9 @@ func validateScopes(t Template, languages map[string]bool) error {
 // sections and attached-font references use the same stable IDs after a move.
 func OrganizeResources(p Project, t Template) Project {
 	for id := range t.AssetFolders {
-		old := "Sources/Images/" + id
+		old := "sources/images/" + id
 		if fontAssetPattern.MatchString(id) {
-			old = "Sources/Fonts/" + id
+			old = "sources/fonts/" + id
 		}
 		next := t.AssetPath(id)
 		if data, ok := p.Files[old]; ok {

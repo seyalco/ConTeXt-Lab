@@ -1,5 +1,5 @@
 // Adapted from seyalco/ConTeXt-AdvancedKit (3340fd2):
-// FontFeatures.ctx, Fa/Screen/Setups/{FontsDef,FallbacksDef}.ctx, Dir-RTL-Vars.ctx.
+// FontFeatures.ctx, setups/fa/FontsDef.ctx, setups/FallbacksDef.ctx and setups/fa/Direction.ctx.
 // See THIRD_PARTY_NOTICES.md. Font binaries are supplied by the user, not bundled.
 export function persianPreset(mainFont: string, emojiFont = ""): string {
   const fallback = emojiFont

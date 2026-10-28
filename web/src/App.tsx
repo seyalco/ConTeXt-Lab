@@ -558,7 +558,7 @@ export function App() {
         );
         editBook({ images: [...new Set([...(book?.images || []), a.id])] });
         raw.current?.insert(
-          `\n\\placefigure[here]{${safe}}{\\externalfigure[Sources/Images/${a.id}][width=${width / 100}\\textwidth]}\n`,
+          `\n\\placefigure[here]{${safe}}{\\externalfigure[sources/images/${a.id}][width=${width / 100}\\textwidth]}\n`,
         );
       }
     });
@@ -998,6 +998,7 @@ export function App() {
             {showTagManager && template && (
               <TagManager
                 template={template}
+                books={ws.value?.books || []}
                 onChange={editTemplate}
                 onClose={() => setShowTagManager(false)}
               />
@@ -1028,7 +1029,7 @@ export function App() {
                           : mode === "assets"
                             ? "Collect the images, fonts and references used by your book and template."
                             : mode === "project"
-                              ? "Shared Setups and Sources; independent Sections for each language."
+                              ? "Shared setups and resources; explicit section/en and section/fa content."
                               : "Reusable instructions for future AI workflows."}
                     </p>
                   </div>
@@ -1304,7 +1305,7 @@ export function App() {
                         </>
                       )}
                       <div className="editor-footer">
-                        One page, one file in this language's Sections folder.
+                        One page, one file in this language's section folder.
                       </div>
                     </div>
                     {mode === "writing" && tab === "pages" && preview()}
@@ -1503,6 +1504,7 @@ export function App() {
                       template={template}
                       stage={stage}
                       selection={fileSelection}
+                      book={book}
                       onSelect={(v) =>
                         setStageSelections((old) => ({ ...old, [stage]: v }))
                       }

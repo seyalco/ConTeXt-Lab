@@ -2218,3 +2218,28 @@ textarea::placeholder {
 .project-tree label { display:block; margin:.7rem 0; }
 .project-tree input { width:100%; min-width:0; }
 @media(max-width:600px) { .tag-management-row { flex-wrap:wrap; } }
+
+
+.projects-panel { display: grid; gap: .65rem; padding-bottom: 1rem; margin-bottom: 1rem; border-bottom: 1px solid var(--line); min-width: 0; }
+.projects-panel select { width: 100%; }
+.projects-panel form { display: grid; gap: .6rem; }
+.project-location { font-size: .78rem; }
+.project-location summary { cursor: pointer; padding-block: .3rem; }
+.project-location span { display: block; margin-top: .7rem; opacity: .75; }
+.project-location code { display: block; overflow-wrap: anywhere; white-space: normal; margin-block: .3rem; user-select: text; }
+.project-location p code { display: inline; }
+.project-tree-controls { display: flex; flex-wrap: wrap; gap: .4rem; margin-block: .7rem; }
+.project-tree-list, .project-tree-list ul { list-style: none; padding: 0; margin: 0; }
+.project-tree-list ul { margin-left: .65rem; padding-left: .65rem; border-left: 1px solid var(--line); }
+.project-tree .tree-row { display: flex; align-items: center; gap: .45rem; width: 100%; text-align: left; padding: .45rem .5rem; margin: 1px 0; border: 0; border-radius: .35rem; background: transparent; color: inherit; cursor: pointer; }
+.project-tree .tree-row:hover, .project-tree .tree-row:focus-visible { background: var(--soft); }
+.project-tree .tree-row.active { background: var(--selection); color: var(--accent); }
+.tree-row .tree-name { overflow-wrap: anywhere; min-width: 0; }
+.tree-row small { margin-left: auto; opacity: .65; font-size: .7rem; white-space: nowrap; }
+.tree-icon { width: 1rem; flex-shrink: 0; opacity: .65; }
+.project-file-path { overflow-wrap: anywhere; }
+
+@media (max-width: 750px) {
+  .project-tree { max-height: none; }
+  .project-tree-list { max-height: 50vh; overflow: auto; }
+}

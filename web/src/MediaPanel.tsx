@@ -1,3 +1,4 @@
+import { apiURL } from "./api";
 import { useState } from "react";
 import type { Asset } from "./types";
 export function MediaPanel({
@@ -63,7 +64,7 @@ export function MediaPanel({
               setCaption(a.name);
             }}
           >
-            <img src={`/api/assets/${a.id}`} alt="" />
+            <img src={apiURL(`/api/assets/${a.id}`)} alt="" />
             <strong dir="auto">{a.name}</strong>
             <small>
               {a.width} × {a.height} · {Math.ceil(a.size / 1024)} KiB

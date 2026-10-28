@@ -1,3 +1,5 @@
+import { ProjectsPanel } from "./ProjectsPanel";
+import { apiURL } from "./api";
 import { useEffect, useRef, useState } from "react";
 import { WritingNavigation } from "./WritingNavigation";
 import {
@@ -597,7 +599,10 @@ export function App() {
         ...old,
         [savedKey]: {
           ...r,
-          pdf_url: r.pdf_url || old[savedKey]?.pdf_url || null,
+          pdf_url:
+            (r.pdf_url ? apiURL(r.pdf_url) : null) ||
+            old[savedKey]?.pdf_url ||
+            null,
           message: r.success
             ? stamp === ws.count.current
               ? "PDF is ready."
@@ -662,7 +667,7 @@ export function App() {
     for (const t of ["book", "cover", "template-cover"]) {
       const k = `${book.id}:${book.entry_id}:${book.output_id}:${tagsKey}:${t}`,
         url = `/api/pdf/${book.id}?target=${t}&output_id=${book.output_id}&entry_id=${book.entry_id}&tags=${encodeURIComponent(tagsKey)}`;
-      void fetch(url, { method: "HEAD" })
+      void fetch(apiURL(url), { method: "HEAD" })
         .then((r) => {
           if (active && r.ok)
             setResults((old) => ({
@@ -670,7 +675,7 @@ export function App() {
               [k]: old[k] || {
                 success: true,
                 log: "",
-                pdf_url: url,
+                pdf_url: apiURL(url),
                 message:
                   "Last successful output. Build again for current edits.",
               },
@@ -803,6 +808,11 @@ export function App() {
       </header>
       <div className="shell">
         <aside className="sidebar workflow-sidebar">
+          <ProjectsPanel
+            beforeSwitch={ws.save}
+            disabled={!ws.value || ws.saving || building || exporting}
+            onError={setToast}
+          />
           <label className="sidebar-label">CURRENT BOOK</label>
           <select
             aria-label="Current book"

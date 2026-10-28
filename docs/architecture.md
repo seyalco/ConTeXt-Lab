@@ -60,3 +60,13 @@ An English message catalog and an independent interface direction are initial lo
 ## Remote hosting
 
 The current server is intentionally loopback-only with Host/Origin checks and cross-site fetch rejection. Secure LAN/VPS support requires a separate milestone: authentication, authorization for every operation, TLS/proxy trust rules, workspace isolation, quotas and background workers. Binding to `0.0.0.0` alone is not an acceptable implementation of that milestone.
+
+
+
+## Independent project storage
+
+`app.Projects` owns a configurable projects root and one cached service/store per project. Project folders contain `project.json` (display name), `workspace.json`, `assets/`, and successful PDF files. The startup option `--projects-dir` overrides `CONTEXT_LAB_PROJECTS`; otherwise the root is `~/Documents/ConTeXt-Lab`, or `<CONTEXT_LAB_DATA>/projects` when legacy data is explicitly configured. Project IDs are validated path segments and project-directory symlinks are rejected.
+
+`server.NewProjects` routes each request by its `project` query parameter. No process-global active project exists. Browser selection is in the page URL, and all API, resource and PDF URLs carry that selection. Unknown projects return an error rather than falling back to Main. Operations remain in `internal/app`; adapters do not swap mutable stores during requests.
+
+At startup a legacy workspace is copied, validated and atomically published to `main/` only if that project does not yet exist. Original bytes and assets remain in the old directory. Partial migration folders are removed on failure. New projects are similarly published only after initialization. Project structure is a generated build/export view with the same AdvancedKit paths as `StandardProject`, not a second editable source model.

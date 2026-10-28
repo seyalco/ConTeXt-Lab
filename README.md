@@ -70,11 +70,25 @@ The executable includes the web assets. It requires neither Rust nor Node.js at 
 | Environment variable | Default | Purpose |
 | --- | --- | --- |
 | `CONTEXT_LAB_PORT` | `3321` | Nonzero local port |
-| `CONTEXT_LAB_DATA` | `./data` | Private workspace and last successful PDFs |
+| `CONTEXT_LAB_PROJECTS` | `~/Documents/ConTeXt-Lab` | Root folder containing independent projects; also configurable with `--projects-dir` |
+| `CONTEXT_LAB_DATA` | `./data` (legacy migration input) | Previous single-workspace directory. When explicitly set and no projects override is supplied, projects default to `<data>/projects` |
 | `CONTEXT_LAB_IMAGE` | unset | Trusted local Podman image with `context` on `PATH` |
 | `CONTEXT_LAB_DEV_ORIGIN` | unset | Set to `http://127.0.0.1:5173` only for Vite development |
 
-Run one application instance per data directory. Back up this directory before upgrades. Corrupt or unsupported workspace data is rejected rather than silently replaced. Conflict messages require copying your unsaved edits before reloading; automatic conflict merging is not implemented.
+The sidebar's **Project** selector creates and opens independent projects. **Saved on this computer** shows the absolute current project folder and projects root. Each project has its own `workspace.json`, `assets/`, and successful PDFs. Books and templates can be shared inside a project; resources and revisions do not cross project boundaries. Switching projects saves current edits first. Selection is kept in the page URL, including resource and PDF requests, so separate tabs can edit separate projects safely.
+
+Choose a folder when starting the app:
+
+```sh
+./bin/context-lab --projects-dir "$HOME/Documents/My-ConTeXt-Projects"
+# Or set CONTEXT_LAB_PROJECTS to an absolute or relative folder path.
+```
+
+The setting is supplied at startup; the UI displays it. The first launch copies a previous `CONTEXT_LAB_DATA/workspace.json` and its resources/PDFs into `main/`, retaining the old directory unchanged. Migration publishes the new project only after validating the complete copied workspace. Existing projects are reopened without repeating migration. The default project is **Main**. Legacy generated “Original text/typography/layout” labels become “Main text/typography/layout”; existing v2 IDs are retained to preserve references and PDF paths.
+
+**Project structure** is a recursive folder viewer with collapse/expand controls, path search, file previews and arrow-key navigation. It displays the saved book's generated AdvancedKit build/export tree (`setups/`, `section/`, `sources/`, `targets/`); these sources are derived from the project model and are written into the downloaded ZIP, rather than presented as manually editable files on disk.
+
+Run one application instance per projects root. Back up this root before upgrades. Corrupt or unsupported workspace data is rejected rather than silently replaced. Conflict messages require copying your unsaved edits before reloading; automatic conflict merging is not implemented.
 
 ### Compile a PDF
 
@@ -128,4 +142,3 @@ Images are limited to 5 MiB and 20 megapixels; font uploads to 5 MiB. The shared
 Repository-local AI guidance is in [the Persian skill](skills/context-persian/SKILL.md), linked to [AdvancedKit's canonical skill](https://github.com/seyalco/ConTeXt-AdvancedKit/blob/main/skills/context-persian/SKILL.md). These are instructions for agents reading the source, not automatically installed personal ChatGPT skills.
 
 See [architecture](docs/architecture.md) and [development roadmap](docs/roadmap.md).
-

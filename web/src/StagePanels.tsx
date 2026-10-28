@@ -1,3 +1,4 @@
+import { apiURL } from "./api";
 import { newTagID } from "./tagPaths";
 import { useState } from "react";
 import type {
@@ -205,7 +206,10 @@ export function CoverDraft({
       <h1 dir="auto">{cover.title || title}</h1>
       <p dir="auto">{cover.subtitle}</p>
       {cover.image_id && (
-        <img src={`/api/assets/${cover.image_id}`} alt="Cover illustration" />
+        <img
+          src={apiURL(`/api/assets/${cover.image_id}`)}
+          alt="Cover illustration"
+        />
       )}
       <strong dir="auto">{cover.author || author.name}</strong>
       <span dir="auto">{cover.date}</span>
@@ -241,7 +245,10 @@ export function OutputsPanel({
         <button
           className="button secondary"
           onClick={() => {
-            const id = newTagID("output_" + (template.outputs.length + 1), template);
+            const id = newTagID(
+              "output_" + (template.outputs.length + 1),
+              template,
+            );
             onChange([
               ...template.outputs,
               { id, name: "New output", paper_size: "A5", layout: "" },

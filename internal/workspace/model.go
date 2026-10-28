@@ -213,13 +213,13 @@ func (w *Workspace) Normalize() error {
 			} else {
 				return errors.New("unknown legacy book mode")
 			}
-			b.Entries = []Entry{{ID: "original", Name: "Original text", LanguageID: "original", Sections: []Section{section}, Cover: Cover{Title: b.Title}}}
-			b.EntryID = "original"
+			b.Entries = []Entry{{ID: "main", Name: "Main text", LanguageID: "main", Sections: []Section{section}, Cover: Cover{Title: b.Title}}}
+			b.EntryID = "main"
 			b.Body = ""
 			b.Mode = ""
 			b.Document = nil
 
-			b.OutputID = "original"
+			b.OutputID = "main"
 		}
 		for i := range w.Templates {
 			t := &w.Templates[i]
@@ -227,12 +227,36 @@ func (w *Workspace) Normalize() error {
 				return errors.New("ambiguous legacy setup data")
 			}
 			t.Workflow = DefaultWorkflow()
-			t.Languages = []LanguageProfile{{ID: "original", Name: "Original typography"}}
-			t.Outputs = []OutputProfile{{ID: "original", Name: "Original layout"}}
+			t.Languages = []LanguageProfile{{ID: "main", Name: "Main typography"}}
+			t.Outputs = []OutputProfile{{ID: "main", Name: "Main layout"}}
 			t.Setups.Components = t.Setup
 			t.Setup = ""
 		}
 		w.SchemaVersion = SchemaVersion
+	}
+	// Keep existing v2 IDs stable: user tag selections, resource references and
+	// previous PDFs may refer to them. Only replace known generated labels.
+	for i := range w.Books {
+		for j := range w.Books[i].Entries {
+			e := &w.Books[i].Entries[j]
+			if e.ID == "original" && e.Name == "Original text" {
+				e.Name = "Main text"
+			}
+		}
+	}
+	for i := range w.Templates {
+		for j := range w.Templates[i].Languages {
+			l := &w.Templates[i].Languages[j]
+			if l.ID == "original" && l.Name == "Original typography" {
+				l.Name = "Main typography"
+			}
+		}
+		for j := range w.Templates[i].Outputs {
+			o := &w.Templates[i].Outputs[j]
+			if o.ID == "original" && o.Name == "Original layout" {
+				o.Name = "Main layout"
+			}
+		}
 	}
 	return w.Validate()
 }

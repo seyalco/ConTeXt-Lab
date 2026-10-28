@@ -1,3 +1,4 @@
+import { apiURL } from "./api";
 import { messages as m } from "./messages";
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import { Compartment, EditorState as CodeState } from "@codemirror/state";
@@ -37,7 +38,9 @@ const schema = new Schema({
           [
             "img",
             {
-              src: "/api/assets/" + encodeURIComponent(node.attrs.asset_id),
+              src: apiURL(
+                "/api/assets/" + encodeURIComponent(node.attrs.asset_id),
+              ),
               alt: node.attrs.caption || "Figure",
               style: `width:${Number(node.attrs.width)}%`,
             },

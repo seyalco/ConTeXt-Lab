@@ -142,6 +142,9 @@ func TestLegacyMigrationPreservesContentAndBacksUpExactBytes(t *testing.T) {
 			if !bytes.Equal(data, actual) {
 				t.Fatal("read rewrote old workspace")
 			}
+			if w.Books[0].EntryID != "main" || w.Books[0].OutputID != "main" || w.Books[0].Entries[0].Name != "Main text" {
+				t.Fatal("legacy defaults did not become Main")
+			}
 			section := w.Books[0].Entries[0].Sections[0]
 			if mode == "source" && (section.Source != b.Body || len(w.Books[0].Images) != 1) {
 				t.Fatal("raw content or image attachment lost")
@@ -189,5 +192,34 @@ func TestCustomCoverFieldsAreEscapedAndLanguageSpecific(t *testing.T) {
 	w.Books[0].Entries[0].Cover.Fields["bad]key"] = "no"
 	if err := w.Validate(); err == nil {
 		t.Fatal("accepted unsafe cover key")
+	}
+}
+
+func TestGeneratedOriginalLabelsBecomeMainWithoutChangingExistingIDs(t *testing.T) {
+	w := Default()
+	w.Books[0].EntryID = "original"
+	w.Books[0].OutputID = "original"
+	w.Books[0].Entries[0].ID = "original"
+	w.Books[0].Entries[0].LanguageID = "original"
+	w.Books[0].Entries[0].Name = "Original text"
+	w.Templates[0].Languages[0].ID = "original"
+	w.Templates[0].Languages[0].Name = "Original typography"
+	w.Templates[0].Outputs[0].ID = "original"
+	w.Templates[0].Outputs[0].Name = "Original layout"
+	if err := w.Normalize(); err != nil {
+		t.Fatal(err)
+	}
+	if w.Books[0].Entries[0].Name != "Main text" || w.Templates[0].Languages[0].Name != "Main typography" || w.Templates[0].Outputs[0].Name != "Main layout" {
+		t.Fatal("ambiguous generated labels remain")
+	}
+	if w.Books[0].EntryID != "original" || w.Books[0].OutputID != "original" {
+		t.Fatal("existing references changed")
+	}
+	w.Books[0].Entries[0].Name = "Original manuscript from author"
+	if err := w.Normalize(); err != nil {
+		t.Fatal(err)
+	}
+	if w.Books[0].Entries[0].Name != "Original manuscript from author" {
+		t.Fatal("custom label changed")
 	}
 }

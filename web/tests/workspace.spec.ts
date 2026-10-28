@@ -136,13 +136,18 @@ test("Language entries have independent pages and exported folders", async ({
   await page
     .getByRole("button", { name: "Project structure", exact: true })
     .click();
-  await expect(page.locator(".project-tree")).toContainText(
-    "section/en/body.tex",
-  );
-  await expect(page.locator(".project-tree")).toContainText("section/fa/");
-  await expect(page.locator(".project-tree")).toContainText(
-    "targets/en--reading.tex",
-  );
+  await expect(
+    page.getByRole("treeitem", { name: "section/en/body.tex", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("treeitem", { name: "section/fa/", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("treeitem", {
+      name: "targets/en--reading.tex",
+      exact: true,
+    }),
+  ).toBeVisible();
   const download = page.waitForEvent("download");
   await page
     .getByRole("button", { name: "Export project", exact: true })
@@ -273,7 +278,7 @@ test("Cover template preview is a separate design workspace", async ({
   await expect(page.getByLabel("Cover draft", { exact: true })).toContainText(
     "Designed cover",
   );
-  await page.route("**/api/build", async (route) => {
+  await page.route("**/api/build?*", async (route) => {
     expect(route.request().postDataJSON().target).toBe("template-cover");
     await route.fulfill({
       json: {
@@ -1272,13 +1277,13 @@ test("The project browser groups component owners and filters their tag folders"
   await page
     .getByLabel("Find project file", { exact: true })
     .fill("section/en/");
-  await expect(page.locator(".project-tree")).toContainText(
-    "section/en/body.tex",
-  );
+  await expect(
+    page.getByRole("treeitem", { name: "section/en/body.tex", exact: true }),
+  ).toBeVisible();
   await expect(
     page
       .locator(".project-tree")
-      .getByRole("button", { name: "setups/layout.tex", exact: true }),
+      .getByRole("treeitem", { name: "setups/layout.tex", exact: true }),
   ).toHaveCount(0);
   await page
     .getByLabel("Find project file", { exact: true })
@@ -1286,4 +1291,116 @@ test("The project browser groups component owners and filters their tag folders"
   await expect(page.locator(".project-tree")).toContainText(
     "No matching files.",
   );
+});
+
+test("Project folders persist independently and switching saves the current project", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/");
+  await expect(page.getByLabel("Current project", { exact: true })).toHaveValue(
+    "main",
+  );
+  await page.getByText("Saved on this computer", { exact: true }).click();
+  await expect(page.getByTestId("project-path")).toContainText(
+    "/projects/main",
+  );
+  const original = await (await page.request.get("/api/workspace")).json();
+  await page
+    .getByLabel("Page title", { exact: true })
+    .fill("Saved before switching projects");
+  await page.getByRole("button", { name: "New project", exact: true }).click();
+  await page
+    .getByLabel("New project name", { exact: true })
+    .fill("Independent project");
+  await page
+    .getByRole("button", { name: "Create project", exact: true })
+    .click();
+  await expect(page).toHaveURL(/project=[a-f0-9]{32}/);
+  const id = new URL(page.url()).searchParams.get("project")!;
+  const mainAfterSwitch = await (
+    await page.request.get("/api/workspace")
+  ).json();
+  expect(
+    mainAfterSwitch.books.some(
+      (book: { entries: { sections: { title: string }[] }[] }) =>
+        book.entries.some((entry) =>
+          entry.sections.some(
+            (section) => section.title === "Saved before switching projects",
+          ),
+        ),
+    ),
+  ).toBeTruthy();
+  await expect(page.getByLabel("Current project", { exact: true })).toHaveValue(
+    id,
+  );
+  const newWorkspace = await (
+    await page.request.get(`/api/workspace?project=${id}`)
+  ).json();
+  expect(newWorkspace.books[0].title).toBe("A new beginning");
+  // Same book ID/revision in separate tabs must still address different stores.
+  newWorkspace.books[0].title = "Only in the new project";
+  const saved = await page.request.put(`/api/workspace?project=${id}`, {
+    data: newWorkspace,
+  });
+  expect(saved.ok()).toBeTruthy();
+  await page.reload();
+  await expect(page.getByLabel("Current book", { exact: true })).toContainText(
+    "Only in the new project",
+  );
+  const secondTab = await context.newPage();
+  await secondTab.goto("/?project=main");
+  await expect(
+    secondTab.getByLabel("Current project", { exact: true }),
+  ).toHaveValue("main");
+  expect(
+    (await (await secondTab.request.get("/api/workspace")).json()).books[0]
+      .title,
+  ).toBe(original.books[0].title);
+  await page
+    .getByLabel("Current project", { exact: true })
+    .selectOption("main");
+  await expect(page).toHaveURL(/project=main/);
+  await page.getByLabel("Current project", { exact: true }).selectOption(id);
+  await expect(page.getByLabel("Current book", { exact: true })).toContainText(
+    "Only in the new project",
+  );
+  await secondTab.close();
+});
+
+test("Project tree expands nested folders and supports keyboard navigation", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Project structure", exact: true })
+    .click();
+  const tree = page.getByRole("tree", { name: "Project files" });
+  const file = tree.getByRole("treeitem", {
+    name: "setups/layout.tex",
+    exact: true,
+  });
+  await expect(file).toBeVisible();
+  await page.getByRole("button", { name: "Collapse all", exact: true }).click();
+  await expect(file).toHaveCount(0);
+  const setups = tree.getByRole("treeitem", { name: "setups/", exact: true });
+  await setups.focus();
+  await setups.press("ArrowRight");
+  await expect(setups).toHaveAttribute("aria-expanded", "true");
+  await expect(file).toBeVisible();
+  await setups.press("ArrowRight");
+  await expect(tree.locator('[role="treeitem"]:focus')).toHaveCount(1);
+  await page
+    .getByLabel("Find project file", { exact: true })
+    .fill("setups/layout.tex");
+  await file.click();
+  await expect(
+    page.getByRole("heading", { name: "setups/layout.tex", exact: true }),
+  ).toBeVisible();
+  await expect(file).toHaveAttribute("aria-selected", "true");
+  await page.getByLabel("Find project file", { exact: true }).fill("");
+  await page.getByRole("button", { name: "Expand all", exact: true }).click();
+  await expect(
+    tree.getByRole("treeitem", { name: "main.tex", exact: true }),
+  ).toBeVisible();
 });

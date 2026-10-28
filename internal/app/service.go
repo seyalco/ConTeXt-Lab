@@ -23,10 +23,11 @@ import (
 var ErrBusy = errors.New("a build is already running; try again when it finishes")
 
 type Service struct {
-	store  *workspace.Store
-	runner build.Runner
-	gate   chan struct{}
-	media  *media.Store
+	projectID string
+	store     *workspace.Store
+	runner    build.Runner
+	gate      chan struct{}
+	media     *media.Store
 }
 type BuildResult struct {
 	Success     bool               `json:"success"`
@@ -152,6 +153,9 @@ func (s *Service) BuildOutput(ctx context.Context, id string, revision uint64, t
 			return BuildResult{}, err
 		}
 		url := fmt.Sprintf("/api/pdf/%s?revision=%d&target=%s&output_id=%s&entry_id=%s", book.ID, value.Revision, target, book.OutputID, book.EntryID) + "&tags=" + url.QueryEscape(tagSelectionKey(book.Tags))
+		if s.projectID != "" {
+			url += "&project=" + s.projectID
+		}
 		output.PDFURL = &url
 	}
 	return output, nil

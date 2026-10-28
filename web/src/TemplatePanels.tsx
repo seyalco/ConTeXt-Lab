@@ -1,3 +1,4 @@
+import { apiURL } from "./api";
 import type { Asset, LanguageProfile, Template } from "./types";
 import { SourceEditor } from "./editors";
 import { useState } from "react";
@@ -18,8 +19,8 @@ export function LanguagesPanel({
           <h2>Template languages</h2>
           <p className="helper">
             Define language entry points available to authors. Each book entry
-            gets its own language section directory. Shared design and resources stay
-            outside author pages.
+            gets its own language section directory. Shared design and resources
+            stay outside author pages.
           </p>
         </div>
         <button
@@ -138,7 +139,7 @@ export function TemplateResources({
           .filter((a) => a.media_type.startsWith("image/"))
           .map((a) => (
             <label className="asset-card" key={a.id}>
-              <img src={`/api/assets/${a.id}`} alt="" />
+              <img src={apiURL(`/api/assets/${a.id}`)} alt="" />
               <strong>{a.name}</strong>
               <code>{`sources/images/${a.id}`}</code>
               <input

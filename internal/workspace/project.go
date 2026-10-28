@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"regexp"
@@ -34,19 +35,34 @@ const DefaultCoverSetup = `% Cover design receives title, subtitle, author, date
 `
 
 var fontFileReference = regexp.MustCompile(`file:([a-f0-9]{32}\.(ttf|otf))`)
+var legacyAssetReference = regexp.MustCompile(`(file:|\\externalfigure\[)Sources/(Images|Fonts|Folders)/([a-zA-Z0-9_-]{1,64}/){0,8}[a-f0-9]{32}\.(png|jpg|ttf|otf)`)
+var projectPathSegment = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,200}$`)
 
 func canonicalFontPaths(source string) string {
-	return fontFileReference.ReplaceAllString(source, "file:Sources/Fonts/$1")
+	source = fontFileReference.ReplaceAllString(source, "file:sources/fonts/$1")
+	return legacyAssetReference.ReplaceAllStringFunc(source, func(reference string) string {
+		return strings.ReplaceAll(strings.ReplaceAll(strings.ReplaceAll(reference, "Sources/Images/", "sources/images/"), "Sources/Fonts/", "sources/fonts/"), "Sources/Folders/", "sources/folders/")
+	})
 }
 func StandardProject(b Book, t Template, target string) Project {
+	return standardProject(b, t, target, false)
+}
+
+// A build resolves only its selected output, but retains the full catalog so
+// inactive conditions cannot collapse into a shared path or change folder aliases.
+func SelectedProject(b Book, t Template, target string) Project {
+	return standardProject(b, t, target, true)
+}
+
+func standardProject(b Book, t Template, target string, selectedOnly bool) Project {
 	files := map[string][]byte{
-		"Setups/layout.tex": []byte(t.Setups.Layout), "Setups/typography.tex": []byte(canonicalFontPaths(t.Setups.Typography)), "Setups/components.tex": []byte(canonicalFontPaths(t.Setups.Components)), "Setups/cover.tex": []byte(DefaultCoverSetup + "\n" + canonicalFontPaths(t.Setups.Cover)), "Setups/references.tex": []byte(t.Setups.References), "Setups/resources.tex": []byte("\\setupexternalfigures[directory={Sources/Images}]\n"),
+		"setups/layout.tex": []byte(t.Setups.Layout), "setups/typography.tex": []byte(canonicalFontPaths(t.Setups.Typography)), "setups/components.tex": []byte(canonicalFontPaths(t.Setups.Components)), "setups/cover.tex": []byte(DefaultCoverSetup + "\n" + canonicalFontPaths(t.Setups.Cover)), "setups/references.tex": []byte(t.Setups.References), "setups/resources.tex": []byte("\\setupexternalfigures[directory={sources/images}]\n"),
 	}
 	author := b.Author
 	if target == "template-cover" {
 		author = t.AuthorDefaults
 	}
-	files["Setups/metadata.tex"] = []byte("\\setupinteraction[title={" + EscapeTeX(b.Title) + "},author={" + EscapeTeX(author.Name) + "}]\n")
+	files["setups/metadata.tex"] = []byte("\\setupinteraction[title={" + EscapeTeX(b.Title) + "},author={" + EscapeTeX(author.Name) + "}]\n")
 	for _, kind := range []string{"symbol", "formula", "metapost", "command", "text"} {
 		var source strings.Builder
 		for _, c := range t.Components {
@@ -66,12 +82,27 @@ func StandardProject(b Book, t Template, target string) Project {
 			}
 		}
 		name := map[string]string{"symbol": "symbols", "formula": "formulas", "metapost": "metapost", "command": "custom", "text": "text-components"}[kind]
-		files["Setups/"+name+".tex"] = []byte(canonicalFontPaths(source.String()))
+		files["setups/"+name+".tex"] = []byte(canonicalFontPaths(source.String()))
 	}
-	files["Setups/general.tex"] = []byte(canonicalFontPaths(GeneralSetup(t)))
+	files["setups/general.tex"] = []byte(canonicalFontPaths(GeneralSetup(t)))
+	type projectTarget struct {
+		Path     string   `json:"path"`
+		EntryID  string   `json:"entry_id"`
+		OutputID string   `json:"output_id"`
+		Tags     []string `json:"tags"`
+	}
+	targets := []projectTarget{}
+	targetNames := map[string]bool{}
 	selectedMain := ""
 	coverOnly := target == "cover" || target == "template-cover"
 	for _, entry := range b.Entries {
+		sectionRoot := "section/" + TagFolders(t)["language:"+entry.LanguageID]
+		if selectedOnly && entry.ID != b.EntryID {
+			continue
+		}
+		if entry.ID != entry.LanguageID {
+			sectionRoot += "/" + entry.ID
+		}
 		var language LanguageProfile
 		for _, l := range t.Languages {
 			if l.ID == entry.LanguageID {
@@ -90,7 +121,7 @@ func StandardProject(b Book, t Template, target string) Project {
 			langSetup += "\\setupdirections[bidi=global,method=one]\n\\setupalign[" + direction + "]\n"
 		}
 		langSetup += canonicalFontPaths(language.Typography)
-		files["Languages/"+entry.ID+"/Setups/language.tex"] = []byte(langSetup)
+		files[ConditionalPath(t, "setups/direction.tex", []string{"language:" + entry.LanguageID})] = []byte(langSetup)
 		cover := entry.Cover
 		if target == "template-cover" {
 			cover = t.CoverDefaults
@@ -107,7 +138,7 @@ func StandardProject(b Book, t Template, target string) Project {
 			}
 			image := ""
 			if cover.ImageID != "" {
-				image = "\\externalfigure[Sources/Images/" + cover.ImageID + "][width=.65\\textwidth,height=.35\\textheight,factor=fit]"
+				image = "\\externalfigure[sources/images/" + cover.ImageID + "][width=.65\\textwidth,height=.35\\textheight,factor=fit]"
 			}
 			fields := make(map[string]string)
 			for k, v := range t.CoverDefaults.Fields {
@@ -125,55 +156,93 @@ func StandardProject(b Book, t Template, target string) Project {
 			for _, k := range keys {
 				fmt.Fprintf(&variables, "\\setvariables[labcover][%s={%s}]\n", k, EscapeTeX(fields[k]))
 			}
-			files["Languages/"+entry.ID+"/Sections/cover.tex"] = []byte(variables.String() + "\\LabCover{" + EscapeTeX(title) + "}{" + EscapeTeX(cover.Subtitle) + "}{" + EscapeTeX(by) + "}{" + EscapeTeX(cover.Date) + "}{" + image + "}\n")
+			files[sectionRoot+"/cover.tex"] = []byte(variables.String() + "\\LabCover{" + EscapeTeX(title) + "}{" + EscapeTeX(cover.Subtitle) + "}{" + EscapeTeX(by) + "}{" + EscapeTeX(cover.Date) + "}{" + image + "}\n")
 		}
 		sections := []string{}
 		if !coverOnly {
 			for _, section := range entry.Sections {
-				path := "Languages/" + entry.ID + "/Sections/" + section.ID + ".tex"
+				path := sectionRoot + "/" + section.ID + ".tex"
 				files[path] = []byte(canonicalFontPaths(SectionContent(section, b.References)))
 				sections = append(sections, path)
 			}
 		}
 		for _, output := range t.Outputs {
-			root := "Variants/" + entry.ID + "/" + output.ID
+			if selectedOnly && output.ID != b.OutputID {
+				continue
+			}
+			targetName := entry.ID + "--" + output.ID
+			if targetNames[targetName] {
+				sum := sha256.Sum256([]byte(entry.ID + "\x00" + output.ID))
+				targetName += fmt.Sprintf("--%x", sum)
+			}
+			if targetNames[targetName] {
+				return Project{Err: fmt.Errorf("duplicate output target %s", targetName)}
+			}
+			targetNames[targetName] = true
+			root := "targets/" + targetName
+			condition := []string{"language:" + entry.LanguageID, "output:" + output.ID}
+			for _, tag := range b.Tags {
+				if tag != "" {
+					condition = append(condition, tag)
+				}
+			}
+			outputPath := ConditionalPath(t, "setups/output.tex", []string{"output:" + output.ID})
 			layout := ""
 			if output.PaperSize == "custom" {
 				layout = fmt.Sprintf("\\definepapersize[labcustom][width=%dmm,height=%dmm]\n\\setuppapersize[labcustom]\n", output.WidthMM, output.HeightMM)
 			} else if output.PaperSize != "" {
 				layout = "\\setuppapersize[" + output.PaperSize + "]\n"
 			}
-			files[root+"/Setups/layout.tex"] = []byte(layout + output.Layout)
+			files[outputPath] = []byte(layout + output.Layout)
 			active := ActiveTags(b, entry, output)
+			targetTags := []string{}
+			for tag := range active {
+				targetTags = append(targetTags, tag)
+			}
+			sort.Strings(targetTags)
+			targets = append(targets, projectTarget{root + ".tex", entry.ID, output.ID, targetTags})
 			// Folder search paths follow every active category, including language and output.
-			directories := []string{"Sources/Images"}
+			directories := []string{"sources/images"}
 			for _, folder := range t.Folders {
 				if tagsMatch(t.FolderTags(folder.ID), active) {
-					directories = append(directories, "Sources/Folders/"+t.FolderPath(folder.ID))
+					directories = append(directories, "sources/folders/"+t.FolderPath(folder.ID))
 				}
 			}
 			sort.Strings(directories)
 			resources := "\\setupexternalfigures[directory={" + strings.Join(directories, ",") + "}]\n"
-			files[root+"/Setups/resources.tex"] = []byte(resources)
+			resourceCondition := condition
+			hasConditionalFolder := false
+			for _, folder := range t.Folders {
+				if len(t.FolderTags(folder.ID)) > 0 {
+					hasConditionalFolder = true
+				}
+			}
+			if !hasConditionalFolder {
+				resourceCondition = nil
+			}
+			files[ConditionalPath(t, "setups/resources.tex", resourceCondition)] = []byte(resources)
 			var main strings.Builder
-			main.WriteString("% ConTeXt Lab standard project v1; compile from the project root.\n")
+			main.WriteString("% ConTeXt Lab component-local project v2; compile from the project root.\n")
 			for _, name := range []string{"resources", "layout", "typography", "metadata", "general", "symbols", "formulas", "metapost", "custom", "text-components", "components", "references", "cover", "direction"} {
-				shared := string(files["Setups/"+name+".tex"])
-				path := "Setups/" + name + ".tex"
+				shared := string(files["setups/"+name+".tex"])
+				path := "setups/" + name + ".tex"
 				if name == "direction" {
 					shared = langSetup
-					path = "Languages/" + entry.ID + "/Setups/language.tex"
+					path = ConditionalPath(t, "setups/direction.tex", []string{"language:" + entry.LanguageID})
 				}
 				if name == "resources" {
 					shared = resources
-					path = root + "/Setups/resources.tex"
+					path = ConditionalPath(t, "setups/resources.tex", resourceCondition)
 				}
 				source, matched, err := ResolveVersion(shared, t.FileVariants[name], active)
 				if err != nil {
 					return Project{Err: fmt.Errorf("file %s for %s / %s: %w", name, entry.Name, output.Name, err)}
 				}
 				if matched {
-					path = root + "/Setups/variant-" + name + ".tex"
+					path, err = ResolvedFilePath(t, "setups/"+name+".tex", t.FileVariants[name], active)
+					if err != nil {
+						return Project{Err: err}
+					}
 					if name == "cover" {
 						source = DefaultCoverSetup + "\n" + source
 					}
@@ -203,26 +272,29 @@ func StandardProject(b Book, t Template, target string) Project {
 					if err != nil {
 						return Project{Err: fmt.Errorf("file %s for %s / %s: %w", file.Name, entry.Name, output.Name, err)}
 					}
-					path := "Setups/files/" + file.ID + ".tex"
+					path := "setups/files/" + file.ID + ".tex"
 					files[path] = []byte(canonicalFontPaths(file.Source))
 					if matched {
-						path = root + "/Setups/files/" + file.ID + ".tex"
+						path, err = ResolvedFilePath(t, "setups/files/"+file.ID+".tex", file.Variants, active)
+						if err != nil {
+							return Project{Err: err}
+						}
 						files[path] = []byte(canonicalFontPaths(source))
 					}
 					fmt.Fprintf(&main, "\\input %s\n", path)
 				}
 			}
 			// An output profile remains the final authority for page dimensions.
-			fmt.Fprintf(&main, "\\input %s/Setups/layout.tex\n", root)
+			fmt.Fprintf(&main, "\\input %s\n", outputPath)
 			main.WriteString("\\starttext\n")
 			if includeCover {
-				fmt.Fprintf(&main, "\\input Languages/%s/Sections/cover.tex\n", entry.ID)
+				fmt.Fprintf(&main, "\\input %s/cover.tex\n", sectionRoot)
 			}
 			for _, path := range sections {
 				fmt.Fprintf(&main, "\\input %s\n", path)
 			}
 			main.WriteString("\\stoptext\n")
-			files[root+"/main.tex"] = []byte(main.String())
+			files[root+".tex"] = []byte(main.String())
 			if entry.ID == b.EntryID && output.ID == b.OutputID {
 				selectedMain = main.String()
 			}
@@ -230,9 +302,17 @@ func StandardProject(b Book, t Template, target string) Project {
 	}
 	if !coverOnly {
 		refs, _ := json.MarshalIndent(b.References, "", "  ")
-		files["Sources/references.json"] = refs
+		files["sources/references.json"] = refs
 	}
 	manifestEntries := append([]Entry(nil), b.Entries...)
+	if selectedOnly {
+		manifestEntries = nil
+		for _, entry := range b.Entries {
+			if entry.ID == b.EntryID {
+				manifestEntries = append(manifestEntries, entry)
+			}
+		}
+	}
 	if coverOnly {
 		for i := range manifestEntries {
 			manifestEntries[i].Sections = nil
@@ -250,24 +330,76 @@ func StandardProject(b Book, t Template, target string) Project {
 		Outputs        []OutputProfile `json:"outputs"`
 		Entries        []Entry         `json:"entries"`
 		WritingLevels  []WritingLevel  `json:"writing_levels,omitempty"`
-	}{"context-lab", 1, b.ID, b.Title, t.ID, target, b.OutputID, b.EntryID, t.Outputs, manifestEntries, b.WritingLevels}, "", "  ")
+		Components     []string        `json:"components"`
+		Targets        []projectTarget `json:"targets"`
+	}{"context-lab", 2, b.ID, b.Title, t.ID, target, b.OutputID, b.EntryID, t.Outputs, manifestEntries, b.WritingLevels, []string{"section", "setups", "sources"}, targets}, "", "  ")
+	for name, variants := range t.FileVariants {
+		for _, version := range variants {
+			source := version.Source
+			if name == "cover" {
+				source = DefaultCoverSetup + "\n" + source
+			}
+			files[ConditionalPath(t, "setups/"+name+".tex", version.Tags)] = []byte(canonicalFontPaths(source))
+		}
+	}
+	for _, file := range t.Files {
+		files["setups/files/"+file.ID+".tex"] = []byte(canonicalFontPaths(file.Source))
+		for _, version := range file.Variants {
+			files[ConditionalPath(t, "setups/files/"+file.ID+".tex", version.Tags)] = []byte(canonicalFontPaths(version.Source))
+		}
+	}
 	folders, _ := json.MarshalIndent(struct {
 		Folders []AssetFolder     `json:"folders"`
 		Assets  map[string]string `json:"assets"`
 	}{t.Folders, t.AssetFolders}, "", "  ")
-	files["Sources/folders.json"] = folders
+	files["sources/folders.json"] = folders
 	files["project.json"] = manifest
 	conditions, _ := json.MarshalIndent(struct {
 		Categories []TagCategory            `json:"categories"`
 		Selected   map[string]string        `json:"selected"`
 		Variants   map[string][]FileVariant `json:"variants"`
 		Files      []TemplateFile           `json:"files"`
-	}{t.TagCategories, b.Tags, t.FileVariants, t.Files}, "", "  ")
-	files["Sources/tags.json"] = conditions
+		TagFolders map[string]string        `json:"tag_folders"`
+	}{t.TagCategories, b.Tags, t.FileVariants, t.Files, TagFolders(t)}, "", "  ")
+	files["sources/tags.json"] = conditions
 	return Project{Main: selectedMain, Files: files}
 }
 
-// Paths are generated by the project compiler, not supplied as arbitrary host paths.
-var projectFile = regexp.MustCompile(`^(Setups/(files/[a-zA-Z0-9_-]{1,64}|resources|layout|typography|metadata|components|symbols|formulas|metapost|general|custom|text-components|references|cover)\.tex|Languages/[a-zA-Z0-9_-]{1,64}/(Sections/[a-zA-Z0-9_-]{1,64}\.tex|Setups/(language|resources|stage-(author|cover|references|media|fonts|layout|symbols|formulas|metapost|languages))\.tex)|Sources/Fonts/[a-f0-9]{32}\.(ttf|otf)|Sources/Images/[a-f0-9]{32}\.(png|jpg)|Variants/[a-zA-Z0-9_-]{1,64}/[a-zA-Z0-9_-]{1,64}/(main\.tex|Setups/(layout|resources|variant-(resources|layout|typography|metadata|components|symbols|formulas|metapost|general|custom|text-components|references|cover|direction)|files/[a-zA-Z0-9_-]{1,64})\.tex)|Sources/Folders/([a-zA-Z0-9_-]{1,64}/){1,8}[a-f0-9]{32}\.(png|jpg|ttf|otf)|Sources/(references|folders|tags)\.json|project\.json)$`)
-
-func ValidProjectFile(name string) bool { return projectFile.MatchString(name) }
+// Only generated component paths are accepted by the offline runner.
+func ValidProjectFile(name string) bool {
+	if name == "project.json" {
+		return true
+	}
+	if strings.Contains(name, "\\") || strings.HasPrefix(name, "/") {
+		return false
+	}
+	parts := strings.Split(name, "/")
+	if len(parts) < 2 || len(parts) > 28 {
+		return false
+	}
+	segment := projectPathSegment
+	for _, part := range parts[:len(parts)-1] {
+		if !segment.MatchString(part) {
+			return false
+		}
+	}
+	leaf := parts[len(parts)-1]
+	switch parts[0] {
+	case "setups":
+		if len(parts) > 2 && parts[1] == "files" {
+			return strings.HasSuffix(leaf, ".tex") && ValidID(strings.TrimSuffix(leaf, ".tex"))
+		}
+		key := strings.TrimSuffix(leaf, ".tex")
+		return strings.HasSuffix(leaf, ".tex") && (BuiltinFiles[key] || key == "output")
+	case "section":
+		return len(parts) >= 3 && strings.HasSuffix(leaf, ".tex") && ValidID(strings.TrimSuffix(leaf, ".tex"))
+	case "targets":
+		return len(parts) == 2 && strings.HasSuffix(leaf, ".tex") && segment.MatchString(strings.TrimSuffix(leaf, ".tex"))
+	case "sources":
+		if len(parts) == 2 {
+			return leaf == "references.json" || leaf == "folders.json" || leaf == "tags.json"
+		}
+		return (parts[1] == "fonts" || parts[1] == "images" || parts[1] == "folders") && (assetPattern.MatchString(leaf) || fontAssetPattern.MatchString(leaf))
+	}
+	return false
+}

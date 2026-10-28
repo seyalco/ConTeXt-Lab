@@ -659,7 +659,7 @@ func nodeTeX(n Node, refs map[string]Reference) string {
 	case "component":
 		return "\\getvalue{lab:component:" + n.Attrs.ComponentID + "}\n\n"
 	case "figure":
-		return fmt.Sprintf("\\placefigure[here]{%s}{\\externalfigure[Sources/Images/%s][width=%.2f\\textwidth]}\n\n", EscapeTeX(n.Attrs.Caption), n.Attrs.AssetID, float64(n.Attrs.Width)/100)
+		return fmt.Sprintf("\\placefigure[here]{%s}{\\externalfigure[sources/images/%s][width=%.2f\\textwidth]}\n\n", EscapeTeX(n.Attrs.Caption), n.Attrs.AssetID, float64(n.Attrs.Width)/100)
 	case "hard_break":
 		return "\\crlf\n"
 	case "horizontal_rule":

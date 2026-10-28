@@ -3,6 +3,7 @@ package workspace
 import (
 	"errors"
 	"fmt"
+	"strings"
 )
 
 type Tag struct {
@@ -81,7 +82,13 @@ func ResolveVersion(shared string, variants []FileVariant, active map[string]boo
 		}
 	}
 	if ambiguous {
-		return "", false, errors.New("multiple equally specific file versions match the active tags; add a combined-tag version or change the selection")
+		matches := []string{}
+		for _, version := range variants {
+			if tagsMatch(version.Tags, active) && len(version.Tags) == specificity {
+				matches = append(matches, version.ID+" ["+strings.Join(version.Tags, ", ")+"]")
+			}
+		}
+		return "", false, fmt.Errorf("multiple equally specific file versions match the active tags: %s; add a combined-tag version or change the selection", strings.Join(matches, "; "))
 	}
 	if selected >= 0 {
 		return variants[selected].Source, true, nil

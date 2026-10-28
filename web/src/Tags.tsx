@@ -1,6 +1,13 @@
 import { useState } from "react";
 import type { Template, Step, FileVariant, Book } from "./types";
 import { SourceEditor } from "./editors";
+import {
+  setupPath,
+  selectedTags,
+  sameConditions,
+  newTagID,
+  tagFolders,
+} from "./tagPaths";
 export const stageFile: Record<Step, string> = {
   author: "metadata",
   cover: "cover",
@@ -133,15 +140,49 @@ export function ActiveTags({
 }
 export function TagManager({
   template,
+  books,
   onChange,
   onClose,
 }: {
   template: Template;
+  books: Book[];
   onChange: (p: Partial<Template>) => void;
   onClose: () => void;
 }) {
   const [categoryName, setCategoryName] = useState("");
   const [names, setNames] = useState<Record<string, string>>({});
+  const [error, setError] = useState("");
+  const aliases = tagFolders(template);
+  const usage = (id: string) =>
+    [
+      ...Object.values(template.file_variants || {}).flat(),
+      ...(template.files || []).flatMap((f) => f.variants || []),
+      ...(template.folders || []),
+    ].filter((v) => v.tags?.includes(id)).length +
+    books.filter(
+      (b) =>
+        b.template_id === template.id &&
+        Object.values(b.tags || {}).includes(id),
+    ).length;
+  const addPreset = (name: string, labels: string[]) => {
+    const category = {
+      id: newTagID(name, template),
+      name,
+      tags: [] as { id: string; name: string }[],
+    };
+    labels.forEach((label) =>
+      category.tags.push({
+        id: newTagID(label, {
+          ...template,
+          tag_categories: [...(template.tag_categories || []), category],
+        }),
+        name: label,
+      }),
+    );
+    onChange({
+      tag_categories: [...(template.tag_categories || []), category],
+    });
+  };
   return (
     <section className="panel stage-form tag-manager" aria-label="Tag manager">
       <div className="custom-field-heading">
@@ -155,9 +196,32 @@ export function TagManager({
         categories such as edition or audience. Choose one active tag per
         category. File conditions may combine categories.
       </p>
+      <div className="tag-presets" aria-label="Tag category starters">
+        {(
+          [
+            ["Edition", ["Student", "Teacher"]],
+            ["Theme", ["Screen", "Printed"]],
+          ] as [string, string[]][]
+        ).map(([name, labels]) => (
+          <button
+            key={name}
+            className="button secondary"
+            disabled={template.tag_categories?.some(
+              (c) => c.name.toLowerCase() === name.toLowerCase(),
+            )}
+            onClick={() => addPreset(name, labels)}
+          >
+            Add {name.toLowerCase()} tags
+          </button>
+        ))}
+      </div>
+      <p className="helper">
+        Names can change without breaking bindings. Unused tags can be removed;
+        tags used by a file, folder or book must be detached first.
+      </p>
       {template.languages.map((l) => (
         <label key={l.id}>
-          Language tag
+          Language tag <code>setups/{aliases["language:" + l.id]}/</code>
           <input
             aria-label={`Language tag name ${l.code || l.id}`}
             value={l.name}
@@ -173,7 +237,7 @@ export function TagManager({
       ))}
       {template.outputs.map((o) => (
         <label key={o.id}>
-          Output tag
+          Output tag <code>setups/{aliases["output:" + o.id]}/</code>
           <input
             aria-label={`Output tag name ${o.id}`}
             value={o.name}
@@ -204,30 +268,67 @@ export function TagManager({
             />
           </label>
           {c.tags.map((tag) => (
-            <label key={tag.id}>
-              Tag name
-              <input
-                aria-label={`Tag name ${tag.id}`}
-                value={tag.name}
-                onChange={(e) =>
+            <div className="tag-management-row" key={tag.id}>
+              <label>
+                Tag name <code>{aliases[tag.id]}/</code>
+                <input
+                  aria-label={`Tag name ${tag.id}`}
+                  value={tag.name}
+                  onChange={(e) =>
+                    onChange({
+                      tag_categories: template.tag_categories?.map((v) =>
+                        v.id === c.id
+                          ? {
+                              ...v,
+                              tags: v.tags.map((x) =>
+                                x.id === tag.id
+                                  ? { ...x, name: e.target.value }
+                                  : x,
+                              ),
+                            }
+                          : v,
+                      ),
+                    })
+                  }
+                />
+              </label>
+              <button
+                className="button secondary"
+                aria-label={`Remove tag ${tag.name}`}
+                disabled={usage(tag.id) > 0}
+                title={
+                  usage(tag.id) > 0
+                    ? "Used by a file, resource folder or book; detach it first"
+                    : "Remove unused tag"
+                }
+                onClick={() =>
                   onChange({
                     tag_categories: template.tag_categories?.map((v) =>
                       v.id === c.id
-                        ? {
-                            ...v,
-                            tags: v.tags.map((x) =>
-                              x.id === tag.id
-                                ? { ...x, name: e.target.value }
-                                : x,
-                            ),
-                          }
+                        ? { ...v, tags: v.tags.filter((t) => t.id !== tag.id) }
                         : v,
                     ),
                   })
                 }
-              />
-            </label>
+              >
+                Remove
+              </button>
+            </div>
           ))}
+          <button
+            className="button secondary"
+            aria-label={`Remove category ${c.name}`}
+            disabled={c.tags.some((tag) => usage(tag.id) > 0)}
+            onClick={() =>
+              onChange({
+                tag_categories: template.tag_categories?.filter(
+                  (v) => v.id !== c.id,
+                ),
+              })
+            }
+          >
+            Remove unused category
+          </button>
           <label>
             New tag
             <input
@@ -247,7 +348,10 @@ export function TagManager({
                         ...v,
                         tags: [
                           ...v.tags,
-                          { id: crypto.randomUUID(), name: names[c.id].trim() },
+                          {
+                            id: newTagID(names[c.id], template),
+                            name: names[c.id].trim(),
+                          },
                         ],
                       }
                     : v,
@@ -273,17 +377,31 @@ export function TagManager({
         className="button secondary"
         disabled={!categoryName.trim()}
         onClick={() => {
+          if (
+            tagCategories(template).some(
+              (c) => c.name.toLowerCase() === categoryName.trim().toLowerCase(),
+            )
+          ) {
+            setError("A category with this name already exists.");
+            return;
+          }
           onChange({
             tag_categories: [
               ...(template.tag_categories || []),
-              { id: crypto.randomUUID(), name: categoryName.trim(), tags: [] },
+              {
+                id: newTagID(categoryName, template),
+                name: categoryName.trim(),
+                tags: [],
+              },
             ],
           });
+          setError("");
           setCategoryName("");
         }}
       >
         Add tag category
       </button>
+      {error && <p role="alert">{error}</p>}
     </section>
   );
 }
@@ -341,7 +459,7 @@ export function StageTags({
   return (
     <div className="stage-tags">
       <button onClick={() => onSelect({ file: stageFile[stage], version: "" })}>
-        Shared
+        {stage === "languages" ? "Language defaults" : "Shared"}
       </button>
       {entries.flatMap((item) =>
         item.variants.map((v) => (
@@ -359,6 +477,13 @@ export function StageTags({
         value=""
         onChange={(e) => {
           if (!e.target.value) return;
+          const existing = variantsFor(template, stageFile[stage]).find((v) =>
+            sameConditions(v.tags, [e.target.value]),
+          );
+          if (existing) {
+            onSelect({ file: stageFile[stage], version: existing.id });
+            return;
+          }
           const variant = {
             id: crypto.randomUUID(),
             tags: [e.target.value],
@@ -391,11 +516,13 @@ export function FileVersions({
   template,
   stage,
   selection,
+  book,
   onSelect,
   onChange,
 }: {
   template: Template;
   stage: Step;
+  book: Book;
   selection: FileSelection;
   onSelect: (v: FileSelection) => void;
   onChange: (p: Partial<Template>) => void;
@@ -408,7 +535,19 @@ export function FileVersions({
   const file = custom ? "custom:" + custom.id : stageFile[stage];
   const variants = variantsFor(template, file);
   const variant = variants.find((v) => v.id === selection.version);
-  const changeVariant = (patch: Partial<FileVariant>) =>
+  const changeVariant = (patch: Partial<FileVariant>) => {
+    if (
+      patch.tags &&
+      variants.some(
+        (v) => v.id !== variant?.id && sameConditions(v.tags, patch.tags!),
+      )
+    ) {
+      setError(
+        "This folder already has a version of this file. Select it instead of creating a duplicate.",
+      );
+      return;
+    }
+    setError("");
     onChange(
       writeVariants(
         template,
@@ -416,9 +555,57 @@ export function FileVersions({
         variants.map((v) => (v.id === variant?.id ? { ...v, ...patch } : v)),
       ),
     );
+  };
+  const active = new Set(selectedTags(book));
+  const matching = variants.filter((v) =>
+    v.tags.every((tag) => active.has(tag)),
+  );
+  const rank = Math.max(0, ...matching.map((v) => v.tags.length));
+  const winners = matching.filter((v) => v.tags.length === rank);
+  const conflict = winners.length > 1;
+  const nativeLanguage =
+    book.entries.find((e) => e.id === book.entry_id)?.language_id ||
+    book.entries[0].language_id;
+  const nativeTags =
+    file === "direction"
+      ? ["language:" + nativeLanguage]
+      : file === "resources" &&
+          template.folders?.some((f) => f.tags?.length || f.language_id)
+        ? selectedTags(book)
+        : [];
+  const compiledPath = setupPath(
+    template,
+    file,
+    winners[0]?.tags || nativeTags,
+  );
+  const editingPath =
+    file === "direction" && !variant
+      ? template.languages
+          .map((l) => setupPath(template, file, ["language:" + l.id]))
+          .join(", ")
+      : setupPath(template, file, variant?.tags || []);
   return (
     <div className="panel stage-form file-versions">
-      <h3>Files & conditional versions</h3>
+      <h3>Files & tag folders</h3>
+      <p className="helper">
+        Shared files live in the parent. Put only differences in a tag folder;
+        each stage owns its own files.
+      </p>
+      <p className="file-location" aria-label="Editing file path">
+        <strong>Editing:</strong> <code>{editingPath}</code>
+      </p>
+      <p
+        className={conflict ? "notice" : "helper"}
+        aria-label="Selected file version"
+      >
+        {conflict ? (
+          "Conflict: equally specific folders match. Add a combined-tag version or change the conditions."
+        ) : (
+          <>
+            For the current compile tags: <code>{compiledPath}</code>
+          </>
+        )}
+      </p>
       <div className="tabs file-tabs">
         <button
           className={`tab${!custom ? " active" : ""}`}
@@ -438,12 +625,37 @@ export function FileVersions({
             </button>
           ))}
       </div>
+      <button
+        className="button secondary"
+        onClick={() => {
+          const tags = selectedTags(book);
+          const existing = variants.find((v) => sameConditions(v.tags, tags));
+          if (existing) {
+            onSelect({ file, version: existing.id });
+            setError("");
+            return;
+          }
+          const next = {
+            id: crypto.randomUUID(),
+            tags,
+            source:
+              variant?.source ??
+              custom?.source ??
+              nativeSource(template, stage, "language:" + nativeLanguage),
+          };
+          onChange(writeVariants(template, file, [...variants, next]));
+          onSelect({ file, version: next.id });
+          setError("");
+        }}
+      >
+        Add version for current tags
+      </button>
       <div className="version-tabs">
         <button
           className={!variant ? "active" : ""}
           onClick={() => onSelect({ file, version: "" })}
         >
-          Shared
+          {file === "direction" ? "Language defaults" : "Shared"}
         </button>
         {variants.map((v) => (
           <button
@@ -459,6 +671,13 @@ export function FileVersions({
           value=""
           onChange={(e) => {
             if (!e.target.value) return;
+            const existing = variants.find((v) =>
+              sameConditions(v.tags, [e.target.value]),
+            );
+            if (existing) {
+              onSelect({ file, version: existing.id });
+              return;
+            }
             const next = {
               id: crypto.randomUUID(),
               tags: [e.target.value],
@@ -537,8 +756,9 @@ export function FileVersions({
       )}
       {!variant && !custom && (
         <p className="helper">
-          Edit this file's shared settings below. Tagged versions replace that
-          file; unrelated shared files are always loaded.
+          {file === "direction"
+            ? "Edit each language's defaults below. Each language has its own file; English is not a shared fallback."
+            : "Edit this file's shared settings below. Tagged versions replace that file; unrelated shared files are always loaded."}
         </p>
       )}
       <details>

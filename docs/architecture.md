@@ -25,7 +25,7 @@ A template owns its configurable stage order, language profiles, output profiles
 
 Components have stable IDs, names, a kind (symbol/formula/MetaPost) and trusted source definitions. Writing inserts an ID node; generated setup defines the corresponding macro. Changes to definitions therefore apply to existing pages. Component properties, versioned schemas and arbitrary user-designed visual editors remain future work.
 
-`internal/workspace/project.go` is the sole standard-project generator for builds, file inspection and ZIP exports. `Setups` contains shared design, `Sources` contains resources, `Languages/<entry>/Sections` contains content, and `Variants/<entry>/<output>` contains entry points and profile layout. Compile from the project root. All variants share definitions and resources; each root selects exactly one language and output. See [project format](project-format.md).
+`internal/workspace/project.go` is the sole standard-project generator for builds, file inspection and ZIP exports. `setups/` contains shared design and local tag overrides, `sources/` contains resources, `section/<language>/` contains independent content, and `targets/<entry>--<output>.tex` contains selection wrappers only. Profile layout is stored once in `setups/<output>/output.tex`. Compile from the project root. All variants share definitions and resources; each root selects exactly one language and output. See [project format](project-format.md).
 
 Cover previews have separate targets. Author cover preview uses the entry's content; template cover preview uses template defaults. Both omit page bodies, body references and body-only images. A preview draft in HTML is explicitly not the final PDF design.
 
@@ -33,7 +33,7 @@ Cover previews have separate targets. Author cover preview uses the entry's cont
 
 The local workspace uses a single versioned JSON file. Validation rejects duplicate/unsafe IDs, broken template references, invalid document shapes, unknown fields and unsupported schema versions. An optimistic revision prevents a stale tab overwriting a newer save. Writes use a temporary file, sync, and rename. This is a one-instance local persistence layer, not a distributed database or multi-user transaction system.
 
-Schema v1 workspaces are normalized in memory into schema v2. The first save preserves the exact original bytes in a timestamped backup. Original setup stays together in `Setups/components.tex` until a reviewed split; migration never guesses how arbitrary TeX should be divided.
+Schema v1 workspaces are normalized in memory into schema v2. The first save preserves the exact original bytes in a timestamped backup. Original setup stays together in `setups/components.tex` until a reviewed split; migration never guesses how arbitrary TeX should be divided.
 
 PDFs are retained per book, language entry, output and target, and published only after success. A busy build is rejected instead of queuing unbounded HTTP requests. A future durable queue can replace this behind the service interface. Multiple instances must not share the same data directory.
 

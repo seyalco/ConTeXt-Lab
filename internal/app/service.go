@@ -138,14 +138,7 @@ func (s *Service) BuildOutput(ctx context.Context, id string, revision uint64, t
 	compileBook := book
 	selectedEntry, _ := workspace.FindEntry(book, book.EntryID)
 	compileBook.Entries = []workspace.Entry{selectedEntry}
-	compileTemplate := template
-	for _, output := range template.Outputs {
-		if output.ID == book.OutputID {
-			compileTemplate.Outputs = []workspace.OutputProfile{output}
-			break
-		}
-	}
-	project, err := s.project(compileBook, compileTemplate, target)
+	project, err := s.project(compileBook, template, target, true)
 	if err != nil {
 		return BuildResult{}, err
 	}
@@ -220,7 +213,7 @@ func (s *Service) Export(id string, revision uint64) ([]byte, error) {
 	archive := zip.NewWriter(&buf)
 	files := project.Files
 	files["main.tex"] = []byte(project.Main)
-	files["README.txt"] = []byte("ConTeXt Lab standard project v1\nCompile from the project root: context main.tex\nSetups: design and typography. Sections: author content and cover. Sources: images, fonts and references.\n")
+	files["README.txt"] = []byte("ConTeXt Lab component-local project v2\nCompile from the project root: context main.tex\nsetups/: shared design, with tag folders for differences. section/: independent language content. sources/: portable resources. targets/: alternative entry/output wrappers (compile from the root).\n")
 	names := make([]string, 0, len(files))
 	for name := range files {
 		names = append(names, name)
@@ -256,8 +249,13 @@ func pdfName(id, target, outputID, entryID string, selections ...string) string 
 	sum := sha256.Sum256([]byte(strings.Join(tuple, "\x00")))
 	return fmt.Sprintf("output-%x.pdf", sum)
 }
-func (s *Service) project(b workspace.Book, t workspace.Template, target string) (workspace.Project, error) {
-	project := workspace.StandardProject(b, t, target)
+func (s *Service) project(b workspace.Book, t workspace.Template, target string, selectedOnly ...bool) (workspace.Project, error) {
+	project := workspace.Project{}
+	if len(selectedOnly) > 0 && selectedOnly[0] {
+		project = workspace.SelectedProject(b, t, target)
+	} else {
+		project = workspace.StandardProject(b, t, target)
+	}
 	if project.Err != nil {
 		return project, project.Err
 	}
@@ -289,7 +287,7 @@ func (s *Service) project(b workspace.Book, t workspace.Template, target string)
 		if err != nil {
 			return project, fmt.Errorf("image %q is unavailable", id)
 		}
-		project.Files["Sources/Images/"+id] = data
+		project.Files["sources/images/"+id] = data
 	}
 	fonts := append([]string{}, t.Assets...)
 	for id := range t.AssetFolders {
@@ -302,7 +300,7 @@ func (s *Service) project(b workspace.Book, t workspace.Template, target string)
 		if err != nil {
 			return project, fmt.Errorf("font %q is unavailable", id)
 		}
-		project.Files["Sources/Fonts/"+id] = data
+		project.Files["sources/fonts/"+id] = data
 	}
 	return workspace.OrganizeResources(project, t), nil
 }

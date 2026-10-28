@@ -18,7 +18,7 @@ export function LanguagesPanel({
           <h2>Template languages</h2>
           <p className="helper">
             Define language entry points available to authors. Each book entry
-            gets its own Sections directory. Shared design and resources stay
+            gets its own language section directory. Shared design and resources stay
             outside author pages.
           </p>
         </div>
@@ -108,7 +108,7 @@ export function TemplateResources({
       <h2>Template resources</h2>
       <p className="helper">
         Attach shared images used by cover designs, symbols or commands. These
-        files belong to Sources; this does not insert anything into author
+        files belong to sources/; this does not insert anything into author
         pages.
       </p>
       <label className="button secondary upload-label">
@@ -140,7 +140,7 @@ export function TemplateResources({
             <label className="asset-card" key={a.id}>
               <img src={`/api/assets/${a.id}`} alt="" />
               <strong>{a.name}</strong>
-              <code>{`Sources/Images/${a.id}`}</code>
+              <code>{`sources/images/${a.id}`}</code>
               <input
                 type="checkbox"
                 aria-label={`Attach ${a.name} to template`}

@@ -5,7 +5,7 @@ description: Work on Persian text, variable fonts, emoji fallback, media, source
 
 # Persian and portable resources in ConTeXt Lab
 
-Read the current code before editing. Use [AdvancedKit's canonical workflow](https://github.com/seyalco/ConTeXt-AdvancedKit/blob/main/skills/context-persian/SKILL.md) and its references for Persian shaping, mixed-direction text, fonts, emoji, resource layout and portable compilation. If that checkout is available locally, read its skill directly. Do not assume instructions from an older snapshot still match changed setup files.
+Read the current code before editing. Use [AdvancedKit's canonical workflow](https://github.com/seyalco/ConTeXt-AdvancedKit/blob/main/skills/fa/SKILL.md) and its references for Persian shaping, mixed-direction text, fonts, emoji, resource layout and portable compilation. If that checkout is available locally, read its skill directly. Do not assume instructions from an older snapshot still match changed setup files.
 
 ## Apply the right layer
 
@@ -29,9 +29,9 @@ Read the current code before editing. Use [AdvancedKit's canonical workflow](htt
 | `web/src/MediaPanel.tsx` | Upload/select images and insert figures |
 | `web/src/ReferencesPanel.tsx` | Edit source metadata and insert citations |
 
-A book build/export includes images referenced across its language entries, explicitly attached raw-content images, template design images and attached fonts. Dynamic raw TeX references need explicit attachments; do not assume all library assets are copied. The [standard project format](../../docs/project-format.md) separates `Setups`, `Sources`, `Languages/<entry>/Sections` and `Variants/<entry>/<output>`. Template stages never belong in the writing page tree. Each language entry has independent pages; the Persian starter adds or updates a language definition without replacing English content.
+A book build/export includes images referenced across its language entries, explicitly attached raw-content images, template design images and attached fonts. Dynamic raw TeX references need explicit attachments; do not assume all library assets are copied. The [standard project format](../../docs/project-format.md) uses shared `setups/`, explicit `section/en/` and `section/fa/`, local tag folders, and portable `sources/`. Template stages never belong in the writing page tree. Each language entry has independent pages; the Persian starter adds or updates a language definition without replacing English content.
 
-For migrations, use [the project migration skill](../context-project-migration/SKILL.md). AdvancedKit's original directory names need an explicit mapping; the app does not execute arbitrary kit loaders unchanged.
+For migrations, use [the project migration skill](../SKILL.md). AdvancedKit's original directory names need an explicit mapping; the app does not execute arbitrary kit loaders unchanged.
 
 ## Verify changes
 
@@ -41,6 +41,8 @@ For migrations, use [the project migration skill](../context-project-migration/S
 4. Inspect the engine's actual warnings and render the PDF. Check connected Persian letters, `ConTeXt Lab`, `۱۲۳۴`, footnotes, captions and `😀 👋 🌍 🚀 ✨ 💡 ❤️`.
 5. State which engine/resources were tested and which runtime path remains untested. Remote MCP compilation does not validate local Podman provisioning.
 
-The standard nested-file Persian entry (with fonts under `Sources/Fonts`) and the Persian starter were compiled and visually inspected with ConTeXt `2026.07.29 11:46`, AdvancedKit Vazirmatn and a representative Twemoji subset on 2026-10-27. It is not proof of every font, every emoji sequence or the full AdvancedKit output variants. Do not commit ephemeral download URLs or user credentials as test fixtures.
+The standard nested-file Persian entry (with fonts under format-1 `Sources/Fonts`) and the Persian starter were compiled and visually inspected with ConTeXt `2026.07.29 11:46`, AdvancedKit Vazirmatn and a representative Twemoji subset on 2026-10-27. It is not proof of every font, every emoji sequence or the full AdvancedKit output variants. Do not commit ephemeral download URLs or user credentials as test fixtures.
 
 Add reusable, verified findings to this skill or AdvancedKit's references. Keep guesses and unverified work clearly labeled.
+
+On 2026-10-28 the format-2 Go-service ZIP export was checked with the live Persian preset and attached real fonts. The Persian print sample compiled successfully with original relative paths restored in the offline MCP job. This was not a local Podman check or a visual PDF verification. See `docs/validation.md` for the validation boundary.

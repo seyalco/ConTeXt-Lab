@@ -153,7 +153,7 @@ export function AssetFolders({
           {folder && (
             <p className="helper">
               New uploads go to{" "}
-              <code>Sources/Folders/{folderPath(folders, folder.id)}</code>.
+              <code>sources/folders/{folderPath(folders, folder.id)}</code>.
               Choose All files to create another root folder.
             </p>
           )}
@@ -186,7 +186,7 @@ export function AssetFolders({
                   {asset.name}
                   <code>
                     {template.asset_folders?.[asset.id]
-                      ? `Sources/Folders/${folderPath(folders, template.asset_folders[asset.id])}/${asset.id}`
+                      ? `sources/folders/${folderPath(folders, template.asset_folders[asset.id])}/${asset.id}`
                       : asset.id}
                   </code>
                 </span>

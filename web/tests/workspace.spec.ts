@@ -137,13 +137,11 @@ test("Language entries have independent pages and exported folders", async ({
     .getByRole("button", { name: "Project structure", exact: true })
     .click();
   await expect(page.locator(".project-tree")).toContainText(
-    "Languages/en/Sections/body.tex",
+    "section/en/body.tex",
   );
+  await expect(page.locator(".project-tree")).toContainText("section/fa/");
   await expect(page.locator(".project-tree")).toContainText(
-    "Languages/language-2/Sections/",
-  );
-  await expect(page.locator(".project-tree")).toContainText(
-    "Variants/en/reading/main.tex",
+    "targets/en--reading.tex",
   );
   const download = page.waitForEvent("download");
   await page
@@ -549,19 +547,17 @@ test("Writing language, tagged resource folders and conditional files share stab
   ).json();
   expect(
     filesBefore.some((f: { path: string }) =>
-      /^Sources\/Folders\/fa\/figures\/.+\.png$/.test(f.path),
+      /^sources\/folders\/fa\/figures\/.+\.png$/.test(f.path),
     ),
   ).toBeTruthy();
   const faResources = filesBefore.find(
-    (f: { path: string }) =>
-      f.path === "Variants/fa/reading/Setups/resources.tex",
+    (f: { path: string }) => f.path === "setups/fa-reading/resources.tex",
   );
   const enResources = filesBefore.find(
-    (f: { path: string }) =>
-      f.path === "Variants/en/reading/Setups/resources.tex",
+    (f: { path: string }) => f.path === "setups/en-reading/resources.tex",
   );
-  expect(faResources.text).toContain("Sources/Folders/fa/figures");
-  expect(enResources.text).not.toContain("Sources/Folders/fa");
+  expect(faResources.text).toContain("sources/folders/fa/figures");
+  expect(enResources.text).not.toContain("sources/folders/fa");
   await worlds.getByRole("button", { name: /Template/ }).click();
   await page
     .getByLabel("Add tag version to cover", { exact: true })
@@ -578,16 +574,10 @@ test("Writing language, tagged resource folders and conditional files share stab
   await save(page);
   const files = await (await page.request.get(`/api/project/${id}`)).json();
   expect(
-    files.find(
-      (f: { path: string }) =>
-        f.path === "Variants/fa/reading/Setups/variant-cover.tex",
-    ).text,
+    files.find((f: { path: string }) => f.path === "setups/fa/cover.tex").text,
   ).toContain("FA_COVER_VERSION");
   expect(
-    files.find(
-      (f: { path: string }) =>
-        f.path === "Variants/fa/reading/Setups/variant-cover.tex",
-    ).text,
+    files.find((f: { path: string }) => f.path === "setups/fa/cover.tex").text,
   ).not.toContain("EN_COVER_VERSION");
   await page.reload();
   await page.getByLabel("Current book", { exact: true }).selectOption(id);
@@ -649,18 +639,17 @@ test("Custom tag categories and AND file conditions select exact versions after 
   expect(request.ok()).toBeTruthy();
   const files = await request.json();
   expect(
-    files.find(
-      (f: { path: string }) => f.path === "Variants/en/reading/main.tex",
-    ).text,
-  ).toContain("Setups/files/audience.tex");
-  expect(
-    files.find((f: { path: string }) => f.path === "Variants/en/print/main.tex")
+    files.find((f: { path: string }) => f.path === "targets/en--reading.tex")
       .text,
-  ).toContain("Variants/en/print/Setups/files/audience.tex");
+  ).toContain("setups/files/audience.tex");
+  expect(
+    files.find((f: { path: string }) => f.path === "targets/en--print.tex")
+      .text,
+  ).toContain("setups/files/print-teacher/audience.tex");
   expect(
     files.find(
       (f: { path: string }) =>
-        f.path === "Variants/en/print/Setups/files/audience.tex",
+        f.path === "setups/files/print-teacher/audience.tex",
     ).text,
   ).toContain("TEACHER_PRINT_AUDIENCE");
   await page.getByRole("button", { name: "Manage tags", exact: true }).click();
@@ -860,12 +849,11 @@ test("Template defines General and Custom controls and editable custom content s
   expect(response.ok(), await response.text()).toBeTruthy();
   const files = await response.json();
   expect(
-    files.find((f: { path: string }) => f.path === "Setups/general.tex").text,
+    files.find((f: { path: string }) => f.path === "setups/general.tex").text,
   ).toContain("\\underbar{#1}");
   const pageFile = files.find(
     (f: { path: string }) =>
-      /Languages\/en\/Sections\/.+\.tex/.test(f.path) &&
-      f.path !== "Languages/en/Sections/cover.tex",
+      /section\/en\/.+\.tex/.test(f.path) && f.path !== "section/en/cover.tex",
   );
   expect(pageFile.text).toContain(
     "Edited \\letterampersand{} portable callout",
@@ -1162,5 +1150,140 @@ test("Existing pages can change navigation level with their descendants, indepen
     .selectOption({ label: "1. Child B" });
   await expect(page.getByLabel("Page title", { exact: true })).toHaveValue(
     "Child B",
+  );
+});
+
+test("Tag folders reuse versions, explain conflicts and create the active combination", async ({
+  page,
+}) => {
+  const id = await createTagFixture(page);
+  await page
+    .getByRole("navigation", { name: "Workspace", exact: true })
+    .getByRole("button", { name: /Template/ })
+    .click();
+  await page
+    .getByRole("button", { name: /Cover design Cover defaults/ })
+    .click();
+  const add = page.getByLabel("Add tag version to cover", { exact: true });
+  await add.selectOption("language:en");
+  await expect(page.getByLabel("Editing file path")).toContainText(
+    "setups/en/cover.tex",
+  );
+  await add.selectOption("language:en");
+  await save(page);
+  let ws = await (await page.request.get("/api/workspace")).json();
+  let design = ws.templates.find(
+    (t: { id: string }) => t.id === id + "-design",
+  );
+  expect(design.file_variants.cover).toHaveLength(1);
+  await add.selectOption("output:reading");
+  await expect(page.getByLabel("Selected file version")).toContainText(
+    "Conflict:",
+  );
+  await page
+    .getByRole("button", { name: "Add version for current tags", exact: true })
+    .click();
+  await expect(page.getByLabel("Editing file path")).toContainText(
+    "setups/en-reading/cover.tex",
+  );
+  await expect(page.getByLabel("Selected file version")).not.toContainText(
+    "Conflict:",
+  );
+  await page
+    .getByLabel("File condition: Output size", { exact: true })
+    .selectOption("");
+  await expect(page.getByRole("alert")).toContainText("already has a version");
+  await save(page);
+  ws = await (await page.request.get("/api/workspace")).json();
+  design = ws.templates.find((t: { id: string }) => t.id === id + "-design");
+  expect(design.file_variants.cover).toHaveLength(3);
+  const files = await (await page.request.get(`/api/project/${id}`)).json();
+  expect(
+    files.find((f: { path: string }) => f.path === "targets/en--reading.tex")
+      .text,
+  ).toContain("input setups/en-reading/cover.tex");
+  expect(
+    files.some((f: { path: string }) => f.path.startsWith("Variants/")),
+  ).toBeFalsy();
+  await page.screenshot({
+    path: "test-results/tag-file-versions.png",
+    fullPage: true,
+  });
+});
+
+test("Tag starters use readable stable IDs and only unused tags can be removed", async ({
+  page,
+}) => {
+  const id = await createTagFixture(page);
+  await page.getByRole("button", { name: "Manage tags", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Add theme tags", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Remove tag Screen", exact: true }),
+  ).toBeEnabled();
+  await page
+    .getByLabel("Compile tag: Theme", { exact: true })
+    .selectOption({ label: "Screen" });
+  await expect(
+    page.getByRole("button", { name: "Remove tag Screen", exact: true }),
+  ).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: "Remove category Theme", exact: true }),
+  ).toBeDisabled();
+  await page.getByLabel("New tag in Theme", { exact: true }).fill("Extra");
+  await page
+    .getByRole("button", { name: "Add tag to Theme", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Remove tag Extra", exact: true })
+    .click();
+  await save(page);
+  const ws = await (await page.request.get("/api/workspace")).json();
+  const design = ws.templates.find(
+    (t: { id: string }) => t.id === id + "-design",
+  );
+  expect(design.tag_categories[0].id).toBe("theme");
+  expect(
+    design.tag_categories[0].tags.map((t: { id: string }) => t.id),
+  ).toEqual(["screen", "printed"]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBeTruthy();
+  await page.screenshot({
+    path: "test-results/tag-manager-mobile.png",
+    fullPage: true,
+  });
+});
+
+test("The project browser groups component owners and filters their tag folders", async ({
+  page,
+}) => {
+  await createTagFixture(page);
+  await page
+    .getByRole("button", { name: "Project structure", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Project folders", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByLabel("Find project file", { exact: true })
+    .fill("section/en/");
+  await expect(page.locator(".project-tree")).toContainText(
+    "section/en/body.tex",
+  );
+  await expect(
+    page
+      .locator(".project-tree")
+      .getByRole("button", { name: "setups/layout.tex", exact: true }),
+  ).toHaveCount(0);
+  await page
+    .getByLabel("Find project file", { exact: true })
+    .fill("no-such-resource");
+  await expect(page.locator(".project-tree")).toContainText(
+    "No matching files.",
   );
 });

@@ -80,7 +80,7 @@ func TestProjectExportAndBuildIncludeImages(t *testing.T) {
 	if _, err = s.Build(context.Background(), "welcome", w.Revision); err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Equal(runner.input.Files["Sources/Images/"+asset.ID], encoded.Bytes()) {
+	if !bytes.Equal(runner.input.Files["sources/images/"+asset.ID], encoded.Bytes()) {
 		t.Fatal("build omitted image")
 	}
 	data, err := s.Export("welcome", w.Revision)
@@ -95,12 +95,12 @@ func TestProjectExportAndBuildIncludeImages(t *testing.T) {
 	for _, f := range archive.File {
 		files[f.Name] = true
 	}
-	for _, name := range []string{"main.tex", "Setups/layout.tex", "Setups/typography.tex", "Languages/en/Sections/body.tex", "Sources/Images/" + asset.ID, "project.json"} {
+	for _, name := range []string{"main.tex", "setups/layout.tex", "setups/typography.tex", "section/en/body.tex", "sources/images/" + asset.ID, "project.json"} {
 		if !files[name] {
 			t.Fatalf("export lacks %s", name)
 		}
 	}
-	if files["Sources/Images/"+unused.ID] {
+	if files["sources/images/"+unused.ID] {
 		t.Fatal("structured export included an unrelated image")
 	}
 	if _, err = s.Export("welcome", 0); !errors.Is(err, workspace.ErrConflict) {
@@ -241,11 +241,11 @@ func TestResourceFolderMovesRoundTripThroughBuildAndExport(t *testing.T) {
 	if _, err = s.Build(context.Background(), "welcome", w.Revision); err != nil {
 		t.Fatal(err)
 	}
-	path := "Sources/Folders/en/figures/" + asset.ID
+	path := "sources/folders/en/figures/" + asset.ID
 	if !bytes.Equal(runner.input.Files[path], encoded.Bytes()) {
 		t.Fatal("build lost organized resource")
 	}
-	if !bytes.Contains(runner.input.Files["Languages/en/Sections/body.tex"], []byte(path)) {
+	if !bytes.Contains(runner.input.Files["section/en/body.tex"], []byte(path)) {
 		t.Fatal("figure reference was not remapped")
 	}
 	archiveData, err := s.Export("welcome", w.Revision)
@@ -258,7 +258,7 @@ func TestResourceFolderMovesRoundTripThroughBuildAndExport(t *testing.T) {
 		if file.Name == path {
 			found = true
 		}
-		if file.Name == "Sources/Images/"+asset.ID {
+		if file.Name == "sources/images/"+asset.ID {
 			t.Fatal("export duplicated organized resource")
 		}
 	}

@@ -40,13 +40,13 @@ func TestWritingOutlineRoundTripAndExportOrder(t *testing.T) {
 	}
 	last := -1
 	for _, page := range pages {
-		i := strings.Index(p.Main, "/Sections/"+page.ID+".tex")
+		i := strings.Index(p.Main, "/"+page.ID+".tex")
 		if i <= last {
 			t.Fatal("outline changed reading order", p.Main)
 		}
 		last = i
 	}
-	if !strings.Contains(string(p.Files["Languages/en/Sections/c.tex"]), `\LabSubsection{c}`) {
+	if !strings.Contains(string(p.Files["section/en/c.tex"]), `\LabSubsection{c}`) {
 		t.Fatal("subsection heading missing")
 	}
 	if !strings.Contains(string(p.Files["project.json"]), `"writing_levels"`) {
@@ -55,7 +55,7 @@ func TestWritingOutlineRoundTripAndExportOrder(t *testing.T) {
 	// Navigation renaming does not change rendered content or filenames.
 	b.WritingLevels[0].Name = "Volume"
 	next := StandardProject(*b, w.Templates[0], "book")
-	if next.Main != p.Main || string(next.Files["Languages/en/Sections/a.tex"]) != string(p.Files["Languages/en/Sections/a.tex"]) {
+	if next.Main != p.Main || string(next.Files["section/en/a.tex"]) != string(p.Files["section/en/a.tex"]) {
 		t.Fatal("navigation name changed output")
 	}
 }

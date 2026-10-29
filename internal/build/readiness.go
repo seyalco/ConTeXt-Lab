@@ -8,8 +8,11 @@ import (
 )
 
 type Readiness struct {
-	Ready   bool   `json:"ready"`
-	Message string `json:"message"`
+	Ready        bool   `json:"ready"`
+	Backend      string `json:"backend,omitempty"`
+	Root         string `json:"root,omitempty"`
+	Configurable bool   `json:"configurable,omitempty"`
+	Message      string `json:"message"`
 }
 
 // Check only inspects a local image; it never pulls images or runs author code.

@@ -47,9 +47,9 @@ A book includes images referenced across its entries, explicitly attached raw-co
 
 ## Compiler boundary
 
-The worker receives generated source rather than arbitrary host paths. It creates a job directory and invokes a locally configured image through an argument array (no shell interpolation). Jobs have a unique container name for cleanup, no automatic image pulling, no network, restricted capabilities, PID/CPU/memory limits, a bounded diagnostics buffer, a 90-second deadline, and an output size limit. Failed, cancelled and timed-out jobs clean up their temporary directory; container removal is attempted even when the request was cancelled. A successful output must be a regular file with a PDF header.
+`internal/app` sends an immutable generated source snapshot to a single shared compiler manager. Linux defaults to a dedicated local standalone LMTX installation mounted read-only in Bubblewrap. The job has separate user/network namespaces, system files mounted read-only, bounded tmpfs for cache and working data, resource limits and a deadline. It generates the filename database and formats before copying the document into the sandbox. A worker copies only a regular PDF into a job-specific output directory, and Go validates the size and header. No host execution fallback exists. Existing `CONTEXT_LAB_IMAGE` installations retain the isolated Podman path.
 
-This does not solve malicious-document isolation completely: disk quotas, image provenance, kernel/container vulnerabilities, process-crash recovery, and persistent job auditing remain open work. Rootless Podman and trusted documents are requirements of the current preview.
+The compiler root can be configured in Build lab and is stored under the projects root. Build and smoke-test jobs share a single execution gate. Compiler status checks prerequisites; the smoke test performs a real compile. This is a local preview and is not a complete hostile-document isolation boundary.
 
 ## Browser and localization
 
@@ -65,7 +65,7 @@ The current server is intentionally loopback-only with Host/Origin checks and cr
 
 ## Independent project storage
 
-`app.Projects` owns a configurable projects root and one cached service/store per project. Project folders contain `project.json` (display name), `workspace.json`, `assets/`, and successful PDF files. The startup option `--projects-dir` overrides `CONTEXT_LAB_PROJECTS`; otherwise the root is `~/Documents/ConTeXt-Lab`, or `<CONTEXT_LAB_DATA>/projects` when legacy data is explicitly configured. Project IDs are validated path segments and project-directory symlinks are rejected.
+`app.Projects` owns a configurable projects root and one cached service/store per project. Project folders contain `project.json` (display name), `workspace.json`, `assets/`, and `outputs/` containing successful PDF files; older root-level PDFs remain readable. The startup option `--projects-dir` overrides `CONTEXT_LAB_PROJECTS`; otherwise the root is `~/Documents/ConTeXt-Lab`, or `<CONTEXT_LAB_DATA>/projects` when legacy data is explicitly configured. Project IDs are validated path segments and project-directory symlinks are rejected.
 
 `server.NewProjects` routes each request by its `project` query parameter. No process-global active project exists. Browser selection is in the page URL, and all API, resource and PDF URLs carry that selection. Unknown projects return an error rather than falling back to Main. Operations remain in `internal/app`; adapters do not swap mutable stores during requests.
 

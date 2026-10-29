@@ -36,7 +36,7 @@ Exports follow AdvancedKit’s component-local structure: shared files in `setup
 
 **Custom covers:** add named fields in the Cover design stage (for example `institution` or `link`). Authors fill the generated fields independently for each language under Book & cover details. Template defaults are inherited until overridden, including an explicitly blank value. Read custom values using `\getvariable{labcover}{institution}` in the unrestricted cover source. The five-argument `LabCover` command remains compatible. Use `\paperwidth`, `\paperheight`, `\textwidth`, `em` and `ex` for proportional layouts; inspect each output size for overflow. Assets currently supports PNG/JPEG images, TTF/OTF fonts and reference records; it is not yet an arbitrary-file manager.
 
-Other implemented features include uploaded PNG/JPEG figures, TTF/OTF font attachments, an AdvancedKit-derived Persian/emoji preset, per-book footnote references, separate cover previews, generated-file inspection, ZIP exports, atomic revision-checked saves, and isolated Podman builds. Previous successful PDFs are retained separately for each book/entry/output/active-tag selection/preview target.
+Other implemented features include uploaded PNG/JPEG figures, TTF/OTF font attachments, an AdvancedKit-derived Persian/emoji preset, per-book footnote references, separate cover previews, generated-file inspection, ZIP exports, atomic revision-checked saves, and isolated Linux builds using an existing LMTX installation or a configured Podman image. Previous successful PDFs are retained separately for each book/entry/output/active-tag selection/preview target.
 
 This is a local, single-user preview. AI providers, an in-app MCP client/server, image generation, full publication bibliography styles, automatic external-project imports, template version upgrades, and authenticated LAN/VPS hosting remain unimplemented. Skills are editable instructions; they do not imply a connected AI runtime.
 
@@ -86,10 +86,11 @@ The executable includes the web assets. It requires neither Rust nor Node.js at 
 | `CONTEXT_LAB_PORT` | `3321` | Nonzero local port |
 | `CONTEXT_LAB_PROJECTS` | `~/Documents/ConTeXt-Lab` | Root folder containing independent projects; also configurable with `--projects-dir` |
 | `CONTEXT_LAB_DATA` | `./data` (legacy migration input) | Previous single-workspace directory. When explicitly set and no projects override is supplied, projects default to `<data>/projects` |
-| `CONTEXT_LAB_IMAGE` | unset | Trusted local Podman image with `context` on `PATH` |
+| `CONTEXT_LAB_IMAGE` | unset | Optional trusted local Podman image with `context` on `PATH`; overrides the local LMTX runner |
+| `CONTEXT_LAB_CONTEXT_ROOT` | unset | Dedicated standalone LMTX installation folder, used if no folder is saved in Build lab |
 | `CONTEXT_LAB_DEV_ORIGIN` | unset | Set to `http://127.0.0.1:5173` only for Vite development |
 
-The sidebar's **Project** selector creates and opens independent projects. **Saved on this computer** shows the absolute current project folder and projects root. Each project has its own `workspace.json`, `assets/`, and successful PDFs. Books and templates can be shared inside a project; resources and revisions do not cross project boundaries. Switching projects saves current edits first. Selection is kept in the page URL, including resource and PDF requests, so separate tabs can edit separate projects safely.
+The sidebar's **Project** selector creates and opens independent projects. **Saved on this computer** shows the absolute current project folder and projects root. Each project has its own `workspace.json`, `assets/`, and `outputs/` containing successful PDFs. Books and templates can be shared inside a project; resources and revisions do not cross project boundaries. Switching projects saves current edits first. Selection is kept in the page URL, including resource and PDF requests, so separate tabs can edit separate projects safely.
 
 Choose a folder when starting the app:
 
@@ -104,17 +105,15 @@ The setting is supplied at startup; the UI displays it. The first launch copies 
 
 Run one application instance per projects root. Back up this root before upgrades. Corrupt or unsupported workspace data is rejected rather than silently replaced. Conflict messages require copying your unsaved edits before reloading; automatic conflict merging is not implemented.
 
-### Compile a PDF
+### Compile a PDF in Build lab
 
-Install rootless Podman and provision a trusted local ConTeXt image. It must support the caller's user ID, a writable `/work` and `/tmp`, and a read-only root filesystem. The program never automatically pulls images or executes ConTeXt directly on the host.
+Open **Build → Outputs** in the sidebar. Choose a language entry, output size and full book or cover, then select **Build PDF**. The app saves your edits first, displays the result and log, and keeps the last successful PDF for each selection in the project's `outputs/` folder. Existing PDFs saved by older releases remain readable.
 
-```sh
-CONTEXT_LAB_IMAGE=your-local-context-image ./bin/context-lab
-```
+On Linux, the default compiler uses your **existing standalone ConTeXt LMTX** inside Bubblewrap. It looks for a saved installation folder, `CONTEXT_LAB_CONTEXT_ROOT`, `CONTEXT_ROOT`, a compatible `context` on PATH, or `~/context`. Install Bubblewrap and util-linux (Fedora: `sudo dnf install bubblewrap util-linux`). In Build lab, enter the dedicated LMTX root containing `tex/texmf-*/bin/context`, save it, and select **Test compiler** for a real isolated PDF smoke test. If you already use the ConTeXt LMTX MCP, its `CONTEXT_ROOT` is the same installation folder. The folder setting is stored in `.context-lab-compiler.json` under the projects root and shared between projects; it contains no credentials. User and network namespaces must work. A missing sandbox produces an error, never an unsandboxed fallback.
 
-Choose a book and template, then select **Build PDF**. The selected entry/profile is compiled from the last saved snapshot. Project structure shows generated files; templates and author content remain separate.
+To install LMTX, use the [official installation guide](https://lmtx.pragma-ade.nl/install-lmtx/installation.pdf). Installation and compiler updates are not performed automatically. If `CONTEXT_LAB_IMAGE` is set, the app instead uses that trusted local Podman image as in earlier versions; it is never pulled automatically.
 
-**Container confinement is not a complete hostile-document security boundary.** Disk usage is not quota-limited, and TeX/Lua can execute code inside the compiler container. Use trusted local documents and images. The server binds exclusively to loopback, validates Host/Origin, and has no login or TLS; do not expose it through port forwarding or a proxy. LAN/VPS support needs authentication, authorization, quotas and a hardened worker design first.
+The sandbox mounts the LMTX installation and system libraries read-only, disables networking, and limits memory, CPU, file sizes, temporary files and output size. ConTeXt and its dependencies are still executable code; use trusted installations and documents. The server binds exclusively to loopback, validates Host/Origin, and has no login or TLS; do not expose it through port forwarding or a proxy.
 
 ### Develop the interface
 
@@ -143,7 +142,7 @@ npm --prefix web exec -- playwright install chromium
 npm --prefix web run test:e2e
 ```
 
-Browser tests start an isolated Go server and use a temporary data directory. Go runner tests use an explicit fake Podman executable; they do **not** prove that real ConTeXt/PDF rendering works. The standard nested-file project with a cover, formula and MetaPost component was compiled through the user-provided LMTX MCP. The new language-specific Persian entry with Vazirmatn and a representative color-emoji subset was also compiled and visually checked; A5 full-book and A4 cover-only PDFs were verified. This validates the exported inputs; local Podman/image provisioning remains unverified in this environment.
+Browser tests start an isolated Go server and use a temporary data directory. Go runner tests use explicit fake sandbox and Podman executables; they do **not** prove that real ConTeXt/PDF rendering works. For an opt-in test of the installed LMTX and Bubblewrap path, run `CONTEXT_LAB_TEST_ROOT=/absolute/path/to/context go test ./internal/build -run TestRealBubblewrapWhenConfigured -v`. The standard nested-file project with a cover, formula and MetaPost component was compiled through the user-provided LMTX MCP. The new language-specific Persian entry with Vazirmatn and a representative color-emoji subset was also compiled and visually checked; A5 full-book and A4 cover-only PDFs were verified. This validates the exported inputs; local Podman/image provisioning remains unverified in this environment.
 
 ## Persian, emoji and resource workflow
 

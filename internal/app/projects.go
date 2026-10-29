@@ -123,7 +123,7 @@ func copyLegacy(source, destination string) error {
 		first := strings.Split(relative, string(filepath.Separator))[0]
 		// Only files owned by the old workspace are migration inputs; never recurse
 		// into the new projects root if it lives inside the old data directory.
-		if first != "assets" && first != "workspace.json" && !strings.HasPrefix(first, "workspace-v1-backup-") && !(strings.HasPrefix(first, "output-") && strings.HasSuffix(first, ".pdf")) {
+		if first != "assets" && first != "outputs" && first != "workspace.json" && !strings.HasPrefix(first, "workspace-v1-backup-") && !(strings.HasPrefix(first, "output-") && strings.HasSuffix(first, ".pdf")) {
 			if d.IsDir() {
 				return filepath.SkipDir
 			}

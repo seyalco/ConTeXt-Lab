@@ -193,8 +193,8 @@ test("Image and source insertion return to the current page without exposing set
   await expect(page.locator(".doc-citation")).toHaveText("[source]");
   await save(page);
   await page.getByRole("button", { name: "Build PDF", exact: true }).click();
-  await expect(page.locator(".build-message")).toContainText(
-    "CONTEXT_LAB_IMAGE",
+  await expect(page.locator(".build-message:visible")).toContainText(
+    /Bubblewrap|LMTX|prlimit|sandbox/i,
   );
 });
 

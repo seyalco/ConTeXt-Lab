@@ -149,7 +149,11 @@ func (s *Service) BuildOutput(ctx context.Context, id string, revision uint64, t
 	}
 	output := BuildResult{Success: result.Success, Log: result.Log, Diagnostics: build.Diagnostics(result.Log)}
 	if result.Success {
-		if err = workspace.AtomicWrite(s.store.Dir(), pdfName(book.ID, target, book.OutputID, book.EntryID, tagSelectionKey(book.Tags)), result.PDF); err != nil {
+		dir, dirErr := s.outputDir(true)
+		if dirErr != nil {
+			return BuildResult{}, dirErr
+		}
+		if err = workspace.AtomicWrite(dir, pdfName(book.ID, target, book.OutputID, book.EntryID, tagSelectionKey(book.Tags)), result.PDF); err != nil {
 			return BuildResult{}, err
 		}
 		url := fmt.Sprintf("/api/pdf/%s?revision=%d&target=%s&output_id=%s&entry_id=%s", book.ID, value.Revision, target, book.OutputID, book.EntryID) + "&tags=" + url.QueryEscape(tagSelectionKey(book.Tags))
@@ -191,7 +195,18 @@ func (s *Service) PDFTarget(id, target, outputID, entryID string, selections ...
 	if !workspace.ValidID(outputID) || !workspace.ValidID(entryID) {
 		return nil, os.ErrNotExist
 	}
-	return os.Open(filepath.Join(s.store.Dir(), pdfName(id, target, outputID, entryID, tagSelectionKey(b.Tags))))
+	name := pdfName(id, target, outputID, entryID, tagSelectionKey(b.Tags))
+	dir, err := s.outputDir(false)
+	if err == nil {
+		f, openErr := os.Open(filepath.Join(dir, name))
+		if openErr == nil || !errors.Is(openErr, os.ErrNotExist) {
+			return f, openErr
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	// Older releases stored successful PDFs in the project root.
+	return os.Open(filepath.Join(s.store.Dir(), name))
 }
 
 func (s *Service) Assets() ([]media.Asset, error) { return s.media.List() }
@@ -350,4 +365,34 @@ func (s *Service) CompilerStatus(ctx context.Context) build.Readiness {
 		return checker.Check(ctx)
 	}
 	return build.Readiness{Message: "This runner does not expose a readiness check. Build PDF to test it."}
+}
+
+func (s *Service) outputDir(create bool) (string, error) {
+	dir := filepath.Join(s.store.Dir(), "outputs")
+	if create {
+		if err := os.Mkdir(dir, 0700); err != nil && !errors.Is(err, os.ErrExist) {
+			return "", err
+		}
+	}
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return "", err
+	}
+	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return "", errors.New("outputs must be a real directory inside the project")
+	}
+	return dir, nil
+}
+func (s *Service) ConfigureCompiler(root string) error {
+	if c, ok := s.runner.(interface{ Configure(string) error }); ok {
+		return c.Configure(root)
+	}
+	return errors.New("this compiler cannot be configured from the app")
+}
+func (s *Service) TestCompiler(ctx context.Context) (BuildResult, error) {
+	result, err := s.runner.Build(ctx, build.Input{Source: "\\starttext\nConTeXt Lab compiler is ready.\n\\stoptext\n"})
+	if err != nil {
+		return BuildResult{}, err
+	}
+	return BuildResult{Success: result.Success, Log: result.Log, Diagnostics: build.Diagnostics(result.Log)}, nil
 }

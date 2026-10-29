@@ -49,7 +49,7 @@ func run() error {
 		return err
 	}
 	defer listener.Close()
-	runner := build.Podman{Image: os.Getenv("CONTEXT_LAB_IMAGE")}
+	runner := build.NewCompiler(*projectsDir, os.Getenv("CONTEXT_LAB_IMAGE"))
 	projects, err := app.OpenProjects(*projectsDir, legacy, runner)
 	if err != nil {
 		return err

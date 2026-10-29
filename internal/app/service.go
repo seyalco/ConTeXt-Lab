@@ -342,3 +342,12 @@ func (s *Service) ProjectFiles(id, target string) ([]ProjectFile, error) {
 	sort.Slice(result, func(i, j int) bool { return result[i].Path < result[j].Path })
 	return result, nil
 }
+
+func (s *Service) CompilerStatus(ctx context.Context) build.Readiness {
+	if checker, ok := s.runner.(interface {
+		Check(context.Context) build.Readiness
+	}); ok {
+		return checker.Check(ctx)
+	}
+	return build.Readiness{Message: "This runner does not expose a readiness check. Build PDF to test it."}
+}

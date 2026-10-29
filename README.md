@@ -2,6 +2,20 @@
 
 A browser-based writing and template workspace built with **Go + TypeScript**. The interface is React, with ProseMirror for structured writing and CodeMirror for source editing. The compiled interface is embedded into the Go executable; Node.js is a build-time dependency, not a runtime requirement.
 
+## Start a first template (v0.6)
+
+Choose **New project**, give it a name, and open your independent copy of **Start**. A fresh installation includes Start in Main automatically; upgrades preserve existing projects. The example contains an editable cover, two chapters, A5/A4 output profiles and a Warm typography variant. It uses ConTeXt's bundled Latin Modern fonts, with no font upload needed for the English sample.
+
+1. Open **Start here** above the workspace for the guided path and compiler check.
+2. In **Writing**, replace the sample text. Use **Book & cover details** for cover content.
+3. In **Template**, rename your design and change Fonts, Page sizes or Cover design. **Duplicate as new template** keeps another design in the same project.
+4. Try **Compile tags → Theme → Warm**, then **Shared / no tag**, to compare the heading design. In any stage, expand **Files & tag folders → Create a tag for this file**. Choose an existing category or create one, enter a tag name and create the version. Its source is copied from the edited version or shared source. The checkbox selects the new tag for the next build; unchecking it lets you prepare a version without activating it.
+5. Edit the new version, select an output size and click **Build PDF**. Building saves changes first. From Cover design or Book & cover details, the build action previews only the cover; return to pages to build the complete book.
+
+Language tags are created in **Languages → Add language**; size tags in **Page sizes → Add output profile**. Other tags can be reused across stages through **+ Tag version**. For assets, create a folder and choose its tag conditions. A category groups alternatives (Edition); a tag is one choice (Teacher); a file version is the code used for that choice. Multiple categories combine with AND.
+
+**Compiler check** inspects Podman and the configured local image without pulling or executing it. It does not claim that ConTeXt works until a build succeeds. If setup is missing, follow **Compile a PDF** below. Editing and ZIP export remain available. The ChatGPT MCP compiler is not automatically connected to the standalone app.
+
 ## Writing, Template and Assets
 
 **Writing** uses an ordered page outline. Create and title pages, move them into reading order, and write in Text-maker. Every page becomes its own file in the active language's `Sections` folder. Book/cover details are a separate writing tab; images, fonts and source records live in Assets. The Writing language selector can open or create independent entries directly. Writing does not expose font or page-size code.
@@ -142,3 +156,4 @@ Images are limited to 5 MiB and 20 megapixels; font uploads to 5 MiB. The shared
 Repository-local AI guidance is in [the Persian skill](skills/context-persian/SKILL.md), linked to [AdvancedKit's canonical skill](https://github.com/seyalco/ConTeXt-AdvancedKit/blob/main/skills/context-persian/SKILL.md). These are instructions for agents reading the source, not automatically installed personal ChatGPT skills.
 
 See [architecture](docs/architecture.md) and [development roadmap](docs/roadmap.md).
+

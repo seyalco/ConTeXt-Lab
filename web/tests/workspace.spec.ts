@@ -1337,7 +1337,7 @@ test("Project folders persist independently and switching saves the current proj
   const newWorkspace = await (
     await page.request.get(`/api/workspace?project=${id}`)
   ).json();
-  expect(newWorkspace.books[0].title).toBe("A new beginning");
+  expect(newWorkspace.books[0].title).toBe("Start — my first book");
   // Same book ID/revision in separate tabs must still address different stores.
   newWorkspace.books[0].title = "Only in the new project";
   const saved = await page.request.put(`/api/workspace?project=${id}`, {
@@ -1404,3 +1404,4 @@ test("Project tree expands nested folders and supports keyboard navigation", asy
     tree.getByRole("treeitem", { name: "main.tex", exact: true }),
   ).toBeVisible();
 });
+

@@ -52,3 +52,11 @@ Go tests cover persisted metadata, legacy pages, invalid/skipped depths, duplica
 The current checks cover local shared/tag paths, one stored source per condition, combined-tag selection, native language isolation, duplicate-version reuse in the UI, readable stable IDs, usage-protected removal, and project-folder filtering. A selected build retains the full catalog and uses the same entry paths as a full export; inactive conditions cannot overwrite Shared. Existing author prose and known legacy asset references have separate regression checks.
 
 The exact ZIPs from the Go service were generated after uploading and attaching real Vazirmatn/Twemoji fonts and compiling the live TypeScript Persian preset. English reading and Persian print exports each compiled successfully to one page using the isolated ConTeXt MCP engine, with original relative paths restored inside the job. This validates the generated export with that engine; it does not validate host Podman setup or the running copy on the user's computer. PDF rendering remains unverified because the download route was blocked in the preceding validation session. UI screenshots and narrow-screen tests were inspected separately.
+
+## v0.6 Start project (2026-10-29)
+
+- Fresh projects receive independent editable Start books/templates; existing projects and migrated workspaces are retained.
+- `npm --prefix web run build`, `go test -race ./...`, and `go vet ./...` passed.
+- All 25 browser scenarios passed across the full run plus the focused rerun after updating the expected new-project title. The new scenario creates a project, creates and activates an in-stage tag, saves, reloads, and checks the persisted source.
+- Exact `SelectedProject` sources for the English Start sample compiled with the LMTX MCP engine (ConTeXt 2026.07.29): shared A5 and Warm A4, three pages each. The original nested paths were reconstructed in the isolated compiler; sources were not flattened. Cover and body pages were rendered and visually checked; warm headings, readable text and page sizes were confirmed.
+- This verifies the sample with the remote engine, not local Podman provisioning. The new compiler check only checks the executable and local image availability. A successful Build PDF remains the test of the actual configured engine.

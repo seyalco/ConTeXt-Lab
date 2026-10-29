@@ -69,7 +69,7 @@ func OpenProjects(root, legacy string, runner build.Runner) (*Projects, error) {
 			return nil, err
 		}
 		if _, err = os.Stat(filepath.Join(temp, "workspace.json")); errors.Is(err, os.ErrNotExist) {
-			if _, err = store.Save(workspace.Default()); err != nil {
+			if _, err = store.Save(workspace.Starter()); err != nil {
 				return nil, err
 			}
 		}
@@ -204,7 +204,7 @@ func (p *Projects) Create(name string) (ProjectInfo, error) {
 	if err != nil {
 		return ProjectInfo{}, err
 	}
-	if _, err = store.Save(workspace.Default()); err != nil {
+	if _, err = store.Save(workspace.Starter()); err != nil {
 		return ProjectInfo{}, err
 	}
 	if err = writeProjectInfo(temp, name); err != nil {
@@ -234,3 +234,4 @@ func (p *Projects) Service(id string) (*Service, error) {
 	p.services[id] = service
 	return service, nil
 }
+

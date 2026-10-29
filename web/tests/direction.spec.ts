@@ -1,0 +1,27 @@
+import { test, expect } from "@playwright/test";
+test("Writing defines the tag and Template binds a reusable direction setup", async ({page})=>{
+ await page.goto('/');
+ await page.getByRole('button',{name:'New project',exact:true}).click();
+ await page.getByLabel('New project name').fill('Direction binding');
+ await page.getByRole('button',{name:'Create project',exact:true}).click();
+ await page.getByRole('button',{name:'Add writing language',exact:true}).click();
+ await page.getByLabel('New writing language name').fill('Persian');
+ await page.getByLabel('New writing language code').fill('fa');
+ await expect(page.getByLabel('New writing language direction')).toHaveCount(0);
+ await page.getByRole('button',{name:'Create language & start writing',exact:true}).click();
+ await page.getByRole('button',{name:/Template/,exact:false}).click();
+ await page.getByRole('button',{name:/Languages Available writing/}).click();
+ await expect(page.getByLabel('Direction for Persian')).toHaveValue('');
+ await page.getByLabel('Direction for Persian').selectOption('rtl');
+ await page.getByText('Shared direction setup files: LTR / RTL',{exact:true}).click();
+ await expect(page.getByLabel('RTL setup source')).toBeVisible();
+ await page.getByRole('button',{name:'Save changes',exact:true}).click();
+ await expect(page.locator('.save-status')).toHaveText('All changes saved');
+ const project = new URL(page.url()).searchParams.get('project');
+ const w=await (await page.request.get('/api/workspace?project='+project)).json();
+ expect(w.templates[0].languages.find((l:any)=>l.code==='fa').direction).toBe('rtl');
+ await page.reload();
+ await page.getByRole('button',{name:/Template/,exact:false}).click();
+ await page.getByRole('button',{name:/Languages Available writing/}).click();
+ await expect(page.getByLabel('Direction for Persian')).toHaveValue('rtl');
+});

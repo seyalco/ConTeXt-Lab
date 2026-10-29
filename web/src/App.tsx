@@ -103,9 +103,6 @@ export function App() {
   const [newLanguage, setNewLanguage] = useState(false);
   const [languageName, setLanguageName] = useState("");
   const [languageCode, setLanguageCode] = useState("");
-  const [languageDirection, setLanguageDirection] = useState<"ltr" | "rtl">(
-    "ltr",
-  );
   const ws = useWorkspace(setToast);
   const [mode, setMode] = useState<Mode>("writing");
   const [tab, setTab] = useState<WritingTab>("pages");
@@ -331,7 +328,7 @@ export function App() {
       id,
       name: languageName.trim(),
       code,
-      direction: languageDirection,
+      direction: "" as const,
       typography: "",
     };
     const added: Entry = {
@@ -1117,33 +1114,10 @@ export function App() {
                               aria-label="New writing language code"
                               placeholder="fa"
                               value={languageCode}
-                              onChange={(e) => {
-                                setLanguageCode(e.target.value);
-                                setLanguageDirection(
-                                  ["fa", "ar", "he", "ur"].includes(
-                                    e.target.value.toLowerCase(),
-                                  )
-                                    ? "rtl"
-                                    : "ltr",
-                                );
-                              }}
+                              onChange={(e) => setLanguageCode(e.target.value)}
                             />
                           </label>
-                          <label>
-                            Direction
-                            <select
-                              aria-label="New writing language direction"
-                              value={languageDirection}
-                              onChange={(e) =>
-                                setLanguageDirection(
-                                  e.target.value as "ltr" | "rtl",
-                                )
-                              }
-                            >
-                              <option value="ltr">Left to right</option>
-                              <option value="rtl">Right to left</option>
-                            </select>
-                          </label>
+                          <p className="helper">Direction is bound in Template → Languages using the shared LTR or RTL setup.</p>
                           <button
                             className="button primary"
                             onClick={createWritingLanguage}
@@ -1539,6 +1513,8 @@ export function App() {
                       {template.workflow.includes(stage) &&
                         stage === "languages" && (
                           <LanguagesPanel
+                            directionSetups={template.direction_setups}
+                            onDirectionSetups={(direction_setups) => editTemplate({ direction_setups })}
                             languages={template.languages}
                             onChange={(languages) =>
                               editTemplate({ languages })

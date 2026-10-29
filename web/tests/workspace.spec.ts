@@ -494,7 +494,7 @@ test("Writing language, tagged resource folders and conditional files share stab
     .fill("fa");
   await expect(
     page.getByLabel("New writing language direction", { exact: true }),
-  ).toHaveValue("rtl");
+  ).toHaveCount(0);
   await page
     .getByRole("button", {
       name: "Create language & start writing",

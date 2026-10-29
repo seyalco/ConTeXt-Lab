@@ -113,7 +113,12 @@ type AssetFolder struct {
 	LanguageID string   `json:"language_id,omitempty"`
 	Tags       []string `json:"tags,omitempty"`
 }
+type DirectionSetups struct {
+	LTR string `json:"ltr"`
+	RTL string `json:"rtl"`
+}
 type Template struct {
+	DirectionSetups   *DirectionSetups         `json:"direction_setups,omitempty"`
 	GeneralComponents []GeneralComponent       `json:"general_components"`
 	TagCategories     []TagCategory            `json:"tag_categories,omitempty"`
 	FileVariants      map[string][]FileVariant `json:"file_variants,omitempty"`

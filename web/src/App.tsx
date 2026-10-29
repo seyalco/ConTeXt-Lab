@@ -1,3 +1,4 @@
+import { BuildLab, type BuildTarget } from "./BuildLab";
 import { StartGuide } from "./StartGuide";
 import { ProjectsPanel } from "./ProjectsPanel";
 import { apiURL } from "./api";
@@ -81,7 +82,7 @@ const stages: Record<Step, { title: string; description: string }> = {
   formulas: { title: "Formulas", description: "Reusable mathematical blocks" },
   metapost: { title: "MetaPost figures", description: "Reusable drawings" },
 };
-type Mode = "writing" | "template" | "project" | "skills" | "assets";
+type Mode = "writing" | "template" | "project" | "skills" | "assets" | "build";
 type WritingTab = "pages" | "references" | "media" | "details" | "fonts";
 const uid = () => crypto.randomUUID();
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -105,6 +106,7 @@ export function App() {
   const [languageCode, setLanguageCode] = useState("");
   const ws = useWorkspace(setToast);
   const [mode, setMode] = useState<Mode>("writing");
+  const [buildTarget, setBuildTarget] = useState<BuildTarget>("book");
   const [tab, setTab] = useState<WritingTab>("pages");
   const [bookID, setBookID] = useState(""),
     [sectionID, setSectionID] = useState(""),
@@ -151,7 +153,7 @@ export function App() {
     setFolderID("*");
   }, [template?.id]);
   const target =
-    mode === "template" && stage === "cover"
+    mode === "build" ? buildTarget : mode === "template" && stage === "cover"
       ? "template-cover"
       : mode === "writing" && tab === "details"
         ? "cover"
@@ -616,14 +618,14 @@ export function App() {
         [savedKey]: {
           ...r,
           pdf_url:
-            (r.pdf_url ? apiURL(r.pdf_url) : null) ||
+            (r.pdf_url ? apiURL(r.pdf_url) + "&_build=" + Date.now() : null) ||
             old[savedKey]?.pdf_url ||
             null,
           message: r.success
             ? stamp === ws.count.current
               ? "PDF is ready."
               : "This PDF reflects an earlier revision. Build again for current edits."
-            : "Build failed. The previous PDF is retained.",
+            : old[savedKey]?.pdf_url ? "Build failed. The previous PDF is retained." : "Build failed. Check the log below.",
         },
       }));
     } catch (e) {
@@ -761,6 +763,8 @@ export function App() {
         ? template?.workflow.includes(stage)
           ? stages[stage].title
           : "Template"
+        : mode === "build"
+          ? "Build lab"
         : mode === "project"
           ? "Project structure"
           : mode === "assets"
@@ -809,17 +813,17 @@ export function App() {
           >
             Save changes
           </button>
-          <button
+          {mode !== "build" && <button
             className="button primary"
             disabled={!book || ws.saving || building}
-            onClick={() => void buildPDF()}
+            onClick={() => { setBuildTarget(target); setMode("build"); void buildPDF(); }}
           >
             {building
               ? "Building…"
               : target === "book"
                 ? "Build PDF"
                 : "Preview cover"}
-          </button>
+          </button>}
         </div>
       </header>
       <div className="shell">
@@ -885,6 +889,7 @@ export function App() {
                   "◇",
                 ],
                 ["assets", "Assets", "Images, fonts & sources", "Sources", "▧"],
+                ["build", "Build", "Compile, inspect & download", "Outputs", "▣"],
               ] as const
             ).map(([id, title, description, folder, icon]) => (
               <button
@@ -902,7 +907,7 @@ export function App() {
                 }}
               >
                 <span className="world-icon" aria-hidden="true">
-                  {icon}
+                  {id === "build" ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M8 13h8m-4-4v8"/></svg> : icon}
                 </span>
                 <span>
                   <strong>{title}</strong>
@@ -1025,7 +1030,7 @@ export function App() {
               onWrite={() => { setMode("writing"); setTab("pages"); }}
               onDesign={() => { setMode("template"); setStage("fonts"); }}
               onTags={() => { setShowTagManager(true); }}
-              onOutput={() => { setMode("writing"); setTab("pages"); }}
+              onOutput={() => { setBuildTarget("book"); setMode("build"); }}
             />}
             {showTagManager && template && (
               <TagManager
@@ -1045,9 +1050,7 @@ export function App() {
                 <div className="page-head">
                   <div>
                     <div className="eyebrow">
-                      {mode === "template"
-                        ? "TEMPLATE DESIGN"
-                        : "YOUR WRITING SPACE"}
+                      {mode === "template" ? "TEMPLATE DESIGN" : mode === "build" ? "OUTPUT WORKSPACE" : "YOUR WRITING SPACE"}
                     </div>
                     <h1>
                       {heading}
@@ -1060,13 +1063,15 @@ export function App() {
                           ? "Build the template here. Its definitions become available in the text-maker."
                           : mode === "assets"
                             ? "Collect the images, fonts and references used by your book and template."
+                            : mode === "build"
+                              ? "Choose a document variant, check your compiler and inspect the result."
                             : mode === "project"
                               ? "Shared setups and resources; explicit section/en and section/fa content."
                               : "Reusable instructions for future AI workflows."}
                     </p>
                   </div>
                   <div className="action-group">
-                    <select
+                    {mode !== "build" && <select
                       aria-label="Current output"
                       className="text-input"
                       value={book.output_id}
@@ -1077,7 +1082,7 @@ export function App() {
                           {o.name}
                         </option>
                       ))}
-                    </select>
+                    </select>}
                     <button
                       className="button secondary"
                       disabled={exporting || ws.saving}
@@ -1701,6 +1706,10 @@ export function App() {
                     </div>
                   </>
                 )}
+                {mode === "build" && <BuildLab book={book} template={template} target={buildTarget}
+                  onTarget={setBuildTarget} onEntry={chooseEntry} onOutput={(output_id) => editBook({ output_id })}
+                  onBuild={() => void buildPDF()} building={building || ws.saving} result={result}
+                  preview={preview(buildTarget === "template-cover")} />}
                 {mode === "project" && (
                   <ProjectFiles
                     files={files}

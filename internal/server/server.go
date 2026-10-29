@@ -32,6 +32,8 @@ func New(service *app.Service, assets fs.FS, authority, devOrigin string) http.H
 	mux.HandleFunc("PUT /api/workspace", s.save)
 	mux.HandleFunc("POST /api/build", s.compile)
 	mux.HandleFunc("GET /api/compiler", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.service.CompilerStatus(r.Context())) })
+	mux.HandleFunc("PUT /api/compiler", s.configureCompiler)
+	mux.HandleFunc("POST /api/compiler/test", s.testCompiler)
 	mux.HandleFunc("GET /api/source/{id}", s.source)
 	mux.HandleFunc("GET /api/pdf/{id}", s.pdf)
 	mux.HandleFunc("GET /api/assets", s.listAssets)
@@ -40,7 +42,7 @@ func New(service *app.Service, assets fs.FS, authority, devOrigin string) http.H
 	mux.HandleFunc("GET /api/export/{id}", s.export)
 	mux.HandleFunc("GET /api/project/{id}", s.project)
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, map[string]string{"status": "ok", "backend": "go", "version": "0.7.0"})
+		writeJSON(w, map[string]string{"status": "ok", "backend": "go", "version": "0.8.0"})
 	})
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/") {
@@ -282,4 +284,27 @@ func (s *Server) project(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, files)
+}
+
+func (s *Server) configureCompiler(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Root string `json:"root"`
+	}
+	if err := decode(w, r, &req); err != nil {
+		http.Error(w, err.Error(), 400)
+		return
+	}
+	if err := s.service.ConfigureCompiler(req.Root); err != nil {
+		http.Error(w, err.Error(), 400)
+		return
+	}
+	writeJSON(w, s.service.CompilerStatus(r.Context()))
+}
+func (s *Server) testCompiler(w http.ResponseWriter, r *http.Request) {
+	result, err := s.service.TestCompiler(r.Context())
+	if err != nil {
+		http.Error(w, err.Error(), 503)
+		return
+	}
+	writeJSON(w, result)
 }

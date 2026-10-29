@@ -2252,3 +2252,21 @@ textarea::placeholder {
 .compiler-status, .new-file-tag { border: 1px solid var(--border); padding: 1rem; border-radius: 10px; margin-block: 1rem; }
 .new-file-tag label { display: block; margin-block: .75rem; }
 @media (max-width: 700px) { .start-guide ol { grid-template-columns: 1fr; } }
+
+.build-lab { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 20px; align-items: start; }
+.build-lab-controls { display: grid; gap: 18px; min-width: 0; }
+.build-lab-intro { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.build-lab-intro h2 { margin: 0; font-size: 20px; }
+.build-lab-badge { color: var(--accent); font-size: 10px; font-weight: 700; letter-spacing: .11em; }
+.build-fields { display: grid; gap: 12px; margin-block: 16px; }
+.build-fields label, .compiler-panel label { display: grid; gap: 6px; }
+.build-fields select, .compiler-panel input { width: 100%; }
+.compiler-panel .actions, .build-setup .actions { margin-top: 16px; }
+.compiler-indicator { display:flex; align-items:center; gap:8px; font-weight: 600; }
+.compiler-indicator span { color: var(--gold); }
+.compiler-indicator.is-ready span { color: var(--accent); }
+.compiler-test-success { border: 1px solid var(--line); padding: 12px; margin-top: 16px; border-radius: 8px; }
+.build-lab-preview { min-width: 0; }
+@media (max-width: 1050px) { .build-lab { grid-template-columns: 1fr; } }
+
+.world-icon svg { width: 19px; height: 19px; display: block; }

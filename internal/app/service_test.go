@@ -7,6 +7,9 @@ import (
 	"errors"
 	"image"
 	"image/png"
+	"io"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/seyalco/ConTeXt-Lab/internal/build"
@@ -265,4 +268,49 @@ func TestResourceFolderMovesRoundTripThroughBuildAndExport(t *testing.T) {
 	if !found {
 		t.Fatal("export omitted organized resource")
 	}
+}
+
+func TestOutputsFolderAndLegacyPDF(t *testing.T) {
+	store, err := workspace.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner := &outputFixtureRunner{}
+	s := New(store, runner)
+	b := workspace.Default().Books[0]
+	old := pdfName(b.ID, "book", b.OutputID, b.EntryID, tagSelectionKey(b.Tags))
+	if err = os.WriteFile(filepath.Join(store.Dir(), old), []byte("%PDF-old"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	f, err := s.PDF(b.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldData, _ := io.ReadAll(f)
+	f.Close()
+	if string(oldData) != "%PDF-old" {
+		t.Fatal("legacy PDF unreadable")
+	}
+	if _, err = s.Build(context.Background(), b.ID, 0); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(store.Dir(), "outputs", old))
+	if err != nil || string(data) != "%PDF-new" {
+		t.Fatal("new PDF not stored in outputs", err)
+	}
+	f, err = s.PDF(b.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	newData, _ := io.ReadAll(f)
+	if string(newData) != "%PDF-new" {
+		t.Fatal("new output not preferred")
+	}
+}
+
+type outputFixtureRunner struct{}
+
+func (*outputFixtureRunner) Build(_ context.Context, _ build.Input) (build.Result, error) {
+	return build.Result{Success: true, PDF: []byte("%PDF-new")}, nil
 }

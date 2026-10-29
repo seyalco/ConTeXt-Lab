@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"image"
 	"image/png"
 	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -173,5 +175,63 @@ func TestImageUploadAndRetrieval(t *testing.T) {
 	}
 	if got = call(h, "GET", "/api/export/welcome?revision=0", nil); got.Code != 200 || got.Header().Get("Content-Type") != "application/zip" {
 		t.Fatal(got.Body.String())
+	}
+}
+
+type configurableFixture struct {
+	root   string
+	source string
+	fail   bool
+}
+
+func (f *configurableFixture) Configure(root string) error {
+	if root == "" {
+		return errors.New("folder required")
+	}
+	f.root = root
+	return nil
+}
+func (f *configurableFixture) Check(context.Context) build.Readiness {
+	return build.Readiness{Ready: f.root != "", Root: f.root, Configurable: true}
+}
+func (f *configurableFixture) Build(_ context.Context, input build.Input) (build.Result, error) {
+	f.source = input.Source
+	return build.Result{Success: !f.fail, Log: "fixture", PDF: []byte("%PDF-fixture")}, nil
+}
+func TestCompilerSetupAndSmokeCheck(t *testing.T) {
+	store, err := workspace.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner := &configurableFixture{}
+	h := New(app.New(store, runner), fstest.MapFS{}, "127.0.0.1:3321", "")
+	if got := call(h, "PUT", "/api/compiler", []byte(`{"root":""}`)); got.Code != 400 {
+		t.Fatal("accepted empty folder")
+	}
+	if got := call(h, "PUT", "/api/compiler", []byte(`{"root":"/tmp/context"}`)); got.Code != 200 || runner.root != "/tmp/context" {
+		t.Fatal(got.Body.String())
+	}
+	if got := call(h, "POST", "/api/compiler/test", nil); got.Code != 200 || !strings.Contains(got.Body.String(), `"success":true`) {
+		t.Fatal(got.Body.String())
+	}
+	if !strings.Contains(runner.source, "ConTeXt Lab compiler is ready") || strings.Contains(runner.source, "document.tex") {
+		t.Fatal("smoke test used arbitrary source")
+	}
+	runner.fail = true
+	if got := call(h, "POST", "/api/compiler/test", nil); got.Code != 200 || !strings.Contains(got.Body.String(), `"success":false`) {
+		t.Fatal(got.Body.String())
+	}
+}
+
+func TestMissingCompilerDoesNotReportMissingBook(t *testing.T) {
+	t.Setenv("CONTEXT_LAB_CONTEXT_ROOT", filepath.Join(t.TempDir(), "missing-context"))
+	store, err := workspace.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := New(app.New(store, build.NewCompiler(t.TempDir(), "")), fstest.MapFS{}, "127.0.0.1:3321", "")
+	got := call(h, "POST", "/api/build", []byte(`{"book_id":"welcome","revision":0}`))
+	if got.Code != 503 || !strings.Contains(got.Body.String(), "LMTX folder") || strings.Contains(got.Body.String(), "Book not found") {
+		t.Fatalf("%d %s", got.Code, got.Body.String())
 	}
 }

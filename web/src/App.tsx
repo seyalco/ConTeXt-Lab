@@ -1,3 +1,4 @@
+import { StartGuide } from "./StartGuide";
 import { ProjectsPanel } from "./ProjectsPanel";
 import { apiURL } from "./api";
 import { useEffect, useRef, useState } from "react";
@@ -1005,6 +1006,12 @@ export function App() {
         </aside>
         <main className="main">
           <div className="main-inner">
+            {book && template && <StartGuide
+              onWrite={() => { setMode("writing"); setTab("pages"); }}
+              onDesign={() => { setMode("template"); setStage("fonts"); }}
+              onTags={() => { setShowTagManager(true); }}
+              onOutput={() => { setMode("writing"); setTab("pages"); }}
+            />}
             {showTagManager && template && (
               <TagManager
                 template={template}
@@ -1511,6 +1518,8 @@ export function App() {
                       </button>
                     </div>
                     <FileVersions
+                      key={template.id + stage}
+                      onActivate={(category, tag) => editBook({ tags: { ...book.tags, [category]: tag } })}
                       template={template}
                       stage={stage}
                       selection={fileSelection}
@@ -1779,3 +1788,4 @@ export function App() {
     </>
   );
 }
+

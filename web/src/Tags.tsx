@@ -519,7 +519,9 @@ export function FileVersions({
   book,
   onSelect,
   onChange,
+  onActivate,
 }: {
+  onActivate: (category: string, tag: string) => void;
   template: Template;
   stage: Step;
   book: Book;
@@ -528,6 +530,10 @@ export function FileVersions({
   onChange: (p: Partial<Template>) => void;
 }) {
   const [name, setName] = useState("");
+  const [newTagName, setNewTagName] = useState("");
+  const [category, setCategory] = useState("");
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const [activate, setActivate] = useState(true);
   const [error, setError] = useState("");
   const custom = template.files?.find(
     (f) => "custom:" + f.id === selection.file && f.stage === stage,
@@ -591,6 +597,39 @@ export function FileVersions({
         Shared files live in the parent. Put only differences in a tag folder;
         each stage owns its own files.
       </p>
+      <details className="new-file-tag">
+        <summary>Create a tag for this file</summary>
+        <p className="helper">1. Choose a category (for example Edition). 2. Name a tag (for example Teacher). 3. Edit the copied source below. This version replaces Shared only when its tag is selected in Compile tags.</p>
+        <label>Category<select aria-label="Category for new file tag" value={category} onChange={e => setCategory(e.target.value)}>
+          <option value="">New category…</option>
+          {(template.tag_categories || []).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select></label>
+        {!category && <label>New category name<input aria-label="File tag category name" value={newCategoryName} placeholder="Edition" onChange={e => setNewCategoryName(e.target.value)} /></label>}
+        <label>Tag name<input aria-label="New file tag name" value={newTagName} placeholder="Teacher" onChange={e => setNewTagName(e.target.value)} /></label>
+        <label><input type="checkbox" checked={activate} onChange={e => setActivate(e.target.checked)} /> Select this tag for the next build</label>
+        <button className="button secondary" disabled={!newTagName.trim() || (!category && !newCategoryName.trim())} onClick={() => {
+          const categories = template.tag_categories || [];
+          let chosen = categories.find(c => c.id === category);
+          if (category && !chosen) { setCategory(""); setError("That category was removed. Choose a category again."); return; }
+          if (!chosen) {
+            if (tagCategories(template).some(c => c.name.toLowerCase() === newCategoryName.trim().toLowerCase())) {
+              setError("That category already exists. Select it above; language and size tags are created in their own stages."); return;
+            }
+            chosen = { id: newTagID(newCategoryName, template), name: newCategoryName.trim(), tags: [] };
+          }
+          if (chosen.tags.some(t => t.name.toLowerCase() === newTagName.trim().toLowerCase())) {
+            setError("That tag already exists. Choose it from Add file tag version below."); return;
+          }
+          const nextTemplate = { ...template, tag_categories: category ? categories : [...categories, chosen] };
+          const tag = { id: newTagID(newTagName, nextTemplate), name: newTagName.trim() };
+          const next = { id: crypto.randomUUID(), tags: [tag.id], source: variant?.source ?? custom?.source ?? nativeSource(template, stage, "language:" + nativeLanguage) };
+          onChange({ ...writeVariants(template, file, [...variants, next]), tag_categories: nextTemplate.tag_categories.map(c => c.id === chosen!.id ? { ...c, tags: [...c.tags, tag] } : c) });
+          if (activate) onActivate(chosen.id, tag.id);
+          onSelect({ file, version: next.id });
+          setCategory(chosen.id); setNewTagName(""); setNewCategoryName(""); setError("");
+        }}>Create tag and file version</button>
+        <p className="helper">A tag can be reused in any stage. For language tags use Languages → Add language; for size tags use Page sizes → Add output profile. Shared requires no tag.</p>
+      </details>
       <p className="file-location" aria-label="Editing file path">
         <strong>Editing:</strong> <code>{editingPath}</code>
       </p>
@@ -803,3 +842,4 @@ export function FileVersions({
     </div>
   );
 }
+

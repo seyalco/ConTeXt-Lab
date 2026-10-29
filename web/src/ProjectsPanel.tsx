@@ -91,6 +91,7 @@ export function ProjectsPanel({
             void open("", true);
           }}
         >
+          <p className="helper">Start with a ready-to-edit book, cover, A5/A4 outputs and a working tag example. Existing projects stay separate.</p>
           <label>
             Project name
             <input
@@ -122,3 +123,4 @@ export function ProjectsPanel({
     </section>
   );
 }
+

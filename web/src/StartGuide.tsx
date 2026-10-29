@@ -15,7 +15,9 @@ export function StartGuide({ onWrite, onDesign, onTags, onOutput }: {
   useEffect(() => { void check(); }, []);
   return <details className="panel start-guide">
     <summary>Start here · from a sample to your first PDF</summary>
-    <p>New project creates an independent copy of Start: two editable chapters, a cover, A5/A4 sizes and a Warm theme example. To try it in an existing installation, choose New project in the sidebar.</p>
+    <p>New project creates an independent copy of Welcome: two editable chapters, a cover, A5/A4 sizes and mathematics, MetaPost graphics and a Warm theme example. To try it in an existing installation, choose Open Welcome example in the sidebar.</p>
+    <p><a className="button secondary" href="/welcome.pdf" target="_blank" rel="noreferrer">View compiled Welcome sample</a></p>
+    <p className="helper">This bundled PDF shows the original sample. Build PDF compiles your current edits with the configured local engine.</p>
     <ol>
       <li><button className="button secondary" onClick={onWrite}>1. Edit the sample text</button><p>Change the page title and its text. Book &amp; cover details holds the title, author and cover content.</p></li>
       <li><button className="button secondary" onClick={onDesign}>2. Shape the design</button><p>Rename the template, then edit Fonts, Page sizes or Cover design. Shared is your base design. Duplicate as new template keeps a second design within the project.</p></li>

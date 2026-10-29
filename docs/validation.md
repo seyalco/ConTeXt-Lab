@@ -60,3 +60,9 @@ The exact ZIPs from the Go service were generated after uploading and attaching 
 - All 25 browser scenarios passed across the full run plus the focused rerun after updating the expected new-project title. The new scenario creates a project, creates and activates an in-stage tag, saves, reloads, and checks the persisted source.
 - Exact `SelectedProject` sources for the English Start sample compiled with the LMTX MCP engine (ConTeXt 2026.07.29): shared A5 and Warm A4, three pages each. The original nested paths were reconstructed in the isolated compiler; sources were not flattened. Cover and body pages were rendered and visually checked; warm headings, readable text and page sizes were confirmed.
 - This verifies the sample with the remote engine, not local Podman provisioning. The new compiler check only checks the executable and local image availability. A successful Build PDF remains the test of the actual configured engine.
+
+## v0.7 Welcome showcase (2026-10-29)
+
+Welcome includes a generative MetaPost cover, editable text cards, a formula, an orbital drawing, page headers/footers, A5/A4 output profiles and a Warm tag variant. The exact generated nested sources compiled through ConTeXt LMTX 2026.07.29 in shared A5 and Warm A4; both produced three pages. Rendered pages were checked for text flow, cover graphics, cards, mathematics, and the MetaPost drawing. The original shared PDF is bundled at `web/public/welcome.pdf` as a clearly labelled sample, independent of user builds.
+
+Frontend build, Go race tests and go vet passed. The browser suite passed its unaffected cases; affected template-stage assertions were updated for pre-existing showcase components and rerun successfully with the new independent blank-template flow. The separate Welcome project is seeded once; a Go test verifies that user edits survive reopening. This does not verify local Podman provisioning or Persian font coverage.

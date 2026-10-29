@@ -99,3 +99,38 @@ func TestCorruptLegacyDoesNotPublishPartialProject(t *testing.T) {
 		t.Fatal("published partial migration")
 	}
 }
+
+func TestWelcomeSeedPreservesUserChanges(t *testing.T) {
+	root := t.TempDir()
+	projects, err := OpenProjects(root, "", &captureRunner{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc, err := projects.Service("welcome")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := svc.Workspace()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(w.Templates[0].Components) < 3 {
+		t.Fatal("missing showcase components")
+	}
+	w.Books[0].Title = "My edited Welcome"
+	if _, err = svc.Save(w); err != nil {
+		t.Fatal(err)
+	}
+	again, err := OpenProjects(root, "", &captureRunner{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc, _ = again.Service("welcome")
+	w, err = svc.Workspace()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w.Books[0].Title != "My edited Welcome" {
+		t.Fatal("reseeded user project")
+	}
+}

@@ -40,7 +40,7 @@ func New(service *app.Service, assets fs.FS, authority, devOrigin string) http.H
 	mux.HandleFunc("GET /api/export/{id}", s.export)
 	mux.HandleFunc("GET /api/project/{id}", s.project)
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, map[string]string{"status": "ok", "backend": "go", "version": "0.6.0"})
+		writeJSON(w, map[string]string{"status": "ok", "backend": "go", "version": "0.7.0"})
 	})
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/") {

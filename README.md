@@ -2,13 +2,13 @@
 
 A browser-based writing and template workspace built with **Go + TypeScript**. The interface is React, with ProseMirror for structured writing and CodeMirror for source editing. The compiled interface is embedded into the Go executable; Node.js is a build-time dependency, not a runtime requirement.
 
-## Start a first template (v0.6)
+## Welcome: a first template (v0.7)
 
-Choose **New project**, give it a name, and open your independent copy of **Start**. A fresh installation includes Start in Main automatically; upgrades preserve existing projects. The example contains an editable cover, two chapters, A5/A4 output profiles and a Warm typography variant. It uses ConTeXt's bundled Latin Modern fonts, with no font upload needed for the English sample.
+Choose **New project**, give it a name, and open your independent copy of **Welcome**. A fresh installation includes Welcome in Main automatically. Existing installations get a separate Welcome project: choose **Open Welcome example**. The example is seeded once, so your edits survive restarts. The example contains an editable cover, two chapters, A5/A4 output profiles, a Warm typography variant, an editable Idea card, a formula, a MetaPost drawing and a generative cover. It uses ConTeXt's bundled Latin Modern fonts, with no font upload needed for the English sample.
 
-1. Open **Start here** above the workspace for the guided path and compiler check.
+1. Open **Start here** above the workspace for the guided path and compiler check. **View compiled Welcome sample** opens the bundled original PDF, even before a compiler is configured. Build PDF generates output for your own edits.
 2. In **Writing**, replace the sample text. Use **Book & cover details** for cover content.
-3. In **Template**, rename your design and change Fonts, Page sizes or Cover design. **Duplicate as new template** keeps another design in the same project.
+3. In **Template**, rename your design and change Fonts, Page sizes or Cover design. **Duplicate as new template** keeps another design in the same project. **Create blank template** creates an independent empty design with a new blank book.
 4. Try **Compile tags → Theme → Warm**, then **Shared / no tag**, to compare the heading design. In any stage, expand **Files & tag folders → Create a tag for this file**. Choose an existing category or create one, enter a tag name and create the version. Its source is copied from the edited version or shared source. The checkbox selects the new tag for the next build; unchecking it lets you prepare a version without activating it.
 5. Edit the new version, select an output size and click **Build PDF**. Building saves changes first. From Cover design or Book & cover details, the build action previews only the cover; return to pages to build the complete book.
 

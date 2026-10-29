@@ -62,6 +62,7 @@ export function ProjectsPanel({
           </option>
         ))}
       </select>
+      <button className="button secondary" disabled={disabled || busy || currentProject === "welcome"} onClick={() => void open("welcome")}>Open Welcome example</button>
       <div className="project-location">
         <span>Project folder</span>
         <code data-testid="project-path">{active?.path || "Loading…"}</code>
@@ -91,7 +92,7 @@ export function ProjectsPanel({
             void open("", true);
           }}
         >
-          <p className="helper">Start with a ready-to-edit book, cover, A5/A4 outputs and a working tag example. Existing projects stay separate.</p>
+          <p className="helper">Start with the illustrated Welcome book, reusable components, A5/A4 outputs and a working tag example. Existing projects stay separate.</p>
           <label>
             Project name
             <input

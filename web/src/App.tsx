@@ -474,6 +474,24 @@ export function App() {
       ),
     }));
   }
+  function createBlankTemplate() {
+    const id = uid(), bookID = uid(), pageID = uid();
+    const design: Template = {
+      id, name: "Untitled template", workflow: ["languages", "layout", "fonts", "cover", "components"],
+      languages: [{ id: "en", name: "English", code: "en", direction: "ltr", typography: "" }],
+      outputs: [{ id: "reading", name: "Reading copy", paper_size: "A5", layout: "" }],
+      setups: { layout: "\\setupwhitespace[medium]\n", typography: "\\setupbodyfont[modern,11pt]\n", components: "", cover: "", references: "" },
+      general_components: defaultGeneralComponents(), components: [], assets: [],
+      author_defaults: { name: "", organization: "", email: "" }, cover_defaults: emptyCover(),
+    };
+    const draft: Book = {
+      id: bookID, title: "Untitled book", template_id: id, entry_id: "en", output_id: "reading",
+      author: { name: "", organization: "", email: "" },
+      entries: [{ id: "en", name: "English", language_id: "en", cover: emptyCover(), sections: [{ id: pageID, title: "Opening page", kind: "chapter", format: "structured", document: emptyDocument() }] }],
+    };
+    ws.change(w => ({ ...w, templates: [...w.templates, design], books: [...w.books, draft] }));
+    setBookID(bookID); setSectionID(pageID); setMode("template"); setStage("layout");
+  }
   function bindTemplate(id: string) {
     if (!book || !ws.value) return;
     const t = ws.value.templates.find((t) => t.id === id);
@@ -1468,6 +1486,7 @@ export function App() {
                       </label>
                     </div>
                     <div className="template-identity panel">
+                      <button className="button secondary" onClick={createBlankTemplate}>Create blank template</button>
                       <label>
                         Template name
                         <input

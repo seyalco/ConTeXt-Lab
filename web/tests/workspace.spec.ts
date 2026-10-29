@@ -59,17 +59,15 @@ test("Template stages publish commands and support several output sizes", async 
 }) => {
   await page.goto("/");
   await page.getByRole("button", { name: /Template/, exact: false }).click();
-  await page
-    .getByLabel("Add template stage", { exact: true })
-    .selectOption("formulas");
+  await page.getByRole("button", { name: /Formulas Reusable mathematical/ }).click();
   await page.getByRole("button", { name: "Add formula", exact: true }).click();
-  await page.getByLabel("formula name", { exact: true }).fill("Energy formula");
+  await page.getByLabel("formula name", { exact: true }).last().fill("Energy formula");
   await page.getByRole("button", { name: /Writing/, exact: false }).click();
   await page
     .getByRole("group", { name: "Custom components", exact: true })
     .getByRole("button", { name: "Energy formula", exact: true })
     .click();
-  await expect(page.locator(".doc-component")).toHaveText("Energy formula");
+  await expect(page.locator(".doc-component").filter({ hasText: /^Energy formula$/ })).toHaveCount(1);
   await page.getByRole("button", { name: /Template/, exact: false }).click();
   await page
     .getByRole("button", { name: /Page sizes Output profiles/ })
@@ -1337,7 +1335,7 @@ test("Project folders persist independently and switching saves the current proj
   const newWorkspace = await (
     await page.request.get(`/api/workspace?project=${id}`)
   ).json();
-  expect(newWorkspace.books[0].title).toBe("Start — my first book");
+  expect(newWorkspace.books[0].title).toBe("Welcome to ConTeXt Lab");
   // Same book ID/revision in separate tabs must still address different stores.
   newWorkspace.books[0].title = "Only in the new project";
   const saved = await page.request.put(`/api/workspace?project=${id}`, {

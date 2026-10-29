@@ -82,6 +82,30 @@ func OpenProjects(root, legacy string, runner build.Runner) (*Projects, error) {
 	} else if err != nil {
 		return nil, err
 	}
+	// A separately stored example makes Welcome available after upgrades too.
+	// Seed it once; subsequent edits and successful PDFs remain user-owned.
+	if _, err = os.Lstat(filepath.Join(root, "welcome")); errors.Is(err, os.ErrNotExist) {
+		temp, seedErr := os.MkdirTemp(root, ".new-")
+		if seedErr != nil {
+			return nil, seedErr
+		}
+		defer os.RemoveAll(temp)
+		store, seedErr := workspace.Open(temp)
+		if seedErr != nil {
+			return nil, seedErr
+		}
+		if _, seedErr = store.Save(workspace.Starter()); seedErr != nil {
+			return nil, seedErr
+		}
+		if seedErr = writeProjectInfo(temp, "Welcome"); seedErr != nil {
+			return nil, seedErr
+		}
+		if seedErr = os.Rename(temp, filepath.Join(root, "welcome")); seedErr != nil {
+			return nil, seedErr
+		}
+	} else if err != nil {
+		return nil, err
+	}
 	if _, err = p.Service("main"); err != nil {
 		return nil, err
 	}
@@ -234,4 +258,3 @@ func (p *Projects) Service(id string) (*Service, error) {
 	p.services[id] = service
 	return service, nil
 }
-

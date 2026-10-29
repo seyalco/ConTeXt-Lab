@@ -157,3 +157,7 @@ Repository-local AI guidance is in [the Persian skill](skills/context-persian/SK
 
 See [architecture](docs/architecture.md) and [development roadmap](docs/roadmap.md).
 
+
+### Language tags and direction bindings
+
+Writing → Add writing language asks only for the language name and code. New languages start unbound. In Template → Languages, bind each language to `setups/LTR.tex` or `setups/RTL.tex`. Expand Shared direction setup files to edit these two sources; every bound language uses the same file. Existing direction choices are retained when loading older projects. Typography and Persian font shaping remain separate language settings. Both files are included in PDF builds and ZIP exports. Conditional language versions may override the generated binding.

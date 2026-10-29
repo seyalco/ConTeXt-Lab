@@ -58,6 +58,9 @@ func standardProject(b Book, t Template, target string, selectedOnly bool) Proje
 	files := map[string][]byte{
 		"setups/layout.tex": []byte(t.Setups.Layout), "setups/typography.tex": []byte(canonicalFontPaths(t.Setups.Typography)), "setups/components.tex": []byte(canonicalFontPaths(t.Setups.Components)), "setups/cover.tex": []byte(DefaultCoverSetup + "\n" + canonicalFontPaths(t.Setups.Cover)), "setups/references.tex": []byte(t.Setups.References), "setups/resources.tex": []byte("\\setupexternalfigures[directory={sources/images}]\n"),
 	}
+	directions := DirectionSources(t)
+	files["setups/LTR.tex"] = []byte(directions.LTR)
+	files["setups/RTL.tex"] = []byte(directions.RTL)
 	author := b.Author
 	if target == "template-cover" {
 		author = t.AuthorDefaults
@@ -113,12 +116,11 @@ func standardProject(b Book, t Template, target string, selectedOnly bool) Proje
 		if language.Code != "" {
 			langSetup = "\\mainlanguage[" + language.Code + "]\n"
 		}
-		if language.Direction != "" {
-			direction := "l2r"
-			if language.Direction == "rtl" {
-				direction = "r2l"
-			}
-			langSetup += "\\setupdirections[bidi=global,method=one]\n\\setupalign[" + direction + "]\n"
+		if language.Direction == "ltr" {
+			langSetup += "\\input setups/LTR.tex\n"
+		}
+		if language.Direction == "rtl" {
+			langSetup += "\\input setups/RTL.tex\n"
 		}
 		langSetup += canonicalFontPaths(language.Typography)
 		files[ConditionalPath(t, "setups/direction.tex", []string{"language:" + entry.LanguageID})] = []byte(langSetup)
@@ -390,7 +392,7 @@ func ValidProjectFile(name string) bool {
 			return strings.HasSuffix(leaf, ".tex") && ValidID(strings.TrimSuffix(leaf, ".tex"))
 		}
 		key := strings.TrimSuffix(leaf, ".tex")
-		return strings.HasSuffix(leaf, ".tex") && (BuiltinFiles[key] || key == "output")
+		return strings.HasSuffix(leaf, ".tex") && (BuiltinFiles[key] || key == "output" || key == "LTR" || key == "RTL")
 	case "section":
 		return len(parts) >= 3 && strings.HasSuffix(leaf, ".tex") && ValidID(strings.TrimSuffix(leaf, ".tex"))
 	case "targets":
@@ -402,4 +404,12 @@ func ValidProjectFile(name string) bool {
 		return (parts[1] == "fonts" || parts[1] == "images" || parts[1] == "folders") && (assetPattern.MatchString(leaf) || fontAssetPattern.MatchString(leaf))
 	}
 	return false
+}
+
+// DirectionSources preserves explicit empty sources while supplying defaults to older projects.
+func DirectionSources(t Template) DirectionSetups {
+	if t.DirectionSetups != nil {
+		return *t.DirectionSetups
+	}
+	return DirectionSetups{LTR: "\\setupdirections[bidi=global,method=one]\n\\setupalign[l2r]\n", RTL: "\\setupdirections[bidi=global,method=one]\n\\setupalign[r2l]\n"}
 }

@@ -5,13 +5,18 @@ import { useState } from "react";
 export function LanguagesPanel({
   languages,
   onChange,
+  directionSetups,
+  onDirectionSetups,
 }: {
+  directionSetups?: { ltr: string; rtl: string };
+  onDirectionSetups: (sources: { ltr: string; rtl: string }) => void;
   languages: LanguageProfile[];
   onChange: (languages: LanguageProfile[]) => void;
 }) {
   function edit(id: string, patch: Partial<LanguageProfile>) {
     onChange(languages.map((l) => (l.id === id ? { ...l, ...patch } : l)));
   }
+  const sources = directionSetups ?? { ltr: "\\setupdirections[bidi=global,method=one]\n\\setupalign[l2r]\n", rtl: "\\setupdirections[bidi=global,method=one]\n\\setupalign[r2l]\n" };
   return (
     <div className="panel stage-form">
       <div className="library-heading">
@@ -43,6 +48,14 @@ export function LanguagesPanel({
           Add template language
         </button>
       </div>
+      <details>
+        <summary>Shared direction setup files: LTR / RTL</summary>
+        <p className="helper">Bind each language below to one file. Changes to a shared file apply to every language bound to it. Font shaping stays in language typography.</p>
+        {(["ltr", "rtl"] as const).map(direction => <div key={direction}>
+          <h3>setups/{direction.toUpperCase()}.tex</h3>
+          <SourceEditor label={`${direction.toUpperCase()} setup source`} value={sources[direction]} onChange={value => onDirectionSetups({ ...sources, [direction]: value })} />
+        </div>)}
+      </details>
       {languages.map((l) => (
         <div key={l.id} className="component-card">
           <label>
@@ -62,7 +75,7 @@ export function LanguagesPanel({
             />
           </label>
           <label>
-            Direction
+            Bind direction setup
             <select
               aria-label={`Direction for ${l.name}`}
               value={l.direction}
@@ -72,9 +85,9 @@ export function LanguagesPanel({
                 })
               }
             >
-              <option value="">Preserve custom setup</option>
-              <option value="ltr">Left to right</option>
-              <option value="rtl">Right to left</option>
+              <option value="">Unbound / use custom setup</option>
+              <option value="ltr">LTR.tex — Left to right</option>
+              <option value="rtl">RTL.tex — Right to left</option>
             </select>
           </label>
           <details>

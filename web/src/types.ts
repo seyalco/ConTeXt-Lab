@@ -146,6 +146,7 @@ export interface AssetFolder {
   language_id?: string;
 }
 export interface Template {
+  direction_setups?: { ltr: string; rtl: string };
   general_components?: GeneralComponent[] | null;
   tag_categories?: TagCategory[];
   file_variants?: Record<string, FileVariant[]>;

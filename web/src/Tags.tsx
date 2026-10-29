@@ -417,7 +417,7 @@ const nativeSource = (t: Template, stage: Step, tag = "") => {
   if (stage === "languages" && tag.startsWith("language:")) {
     const l = t.languages.find((v) => v.id === tag.slice(9));
     if (l)
-      return `${l.code ? "\\mainlanguage[" + l.code + "]\n" : ""}${l.direction ? "\\setupdirections[bidi=global,method=one]\n\\setupalign[" + (l.direction === "rtl" ? "r2l" : "l2r") + "]\n" : ""}${l.typography}`;
+      return `${l.code ? "\\mainlanguage[" + l.code + "]\n" : ""}${l.direction ? "\\input setups/" + l.direction.toUpperCase() + ".tex\n" : ""}${l.typography}`;
   }
   return stageFile[stage] in t.setups
     ? t.setups[stageFile[stage] as keyof Template["setups"]]

@@ -41,10 +41,9 @@ concurrency:
 
 jobs:
   release:
-    # Pinned rather than `ubuntu-latest`: GitHub moved that label to Ubuntu 26
-    # on 2026-10-19 and Playwright 1.55.1 has no chromium build for it, so the
-    # browser install fails before any test runs. Move back to `-latest` only
-    # once @playwright/test supports the image that label resolves to.
+    # Pinned rather than `ubuntu-latest`, which GitHub moved to Ubuntu 26 on
+    # 2026-10-19, so the runner image — including the preinstalled browser the
+    # e2e suite runs against — stays the one this pipeline was verified on.
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -70,8 +69,27 @@ jobs:
       - run: test -z "$(gofmt -l cmd internal web/assets.go)"
       - run: go vet ./...
       - run: go test -race ./...
-      - run: npm --prefix web exec -- playwright install --with-deps chromium
+      # Playwright's own browser is deliberately not downloaded:
+      # `playwright install` hangs indefinitely under Node 26, which is now the
+      # required version, and the runner image already ships Chrome. Running the
+      # suite against that browser also matches how it is run locally
+      # (playwright.config.ts honours CHROMIUM_PATH), so CI and local execution
+      # go through the same engine.
+      - name: Locate the runner's browser
+        id: browser
+        run: |
+          for candidate in google-chrome google-chrome-stable chromium chromium-browser; do
+            if path="$(command -v "$candidate")"; then
+              echo "Using $candidate at $path"
+              echo "path=$path" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "No browser found on the runner image" >&2
+          exit 1
       - run: npm --prefix web run test:e2e
+        env:
+          CHROMIUM_PATH: ${{ steps.browser.outputs.path }}
 
       - name: Compute the version
         id: version

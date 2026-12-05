@@ -6,12 +6,13 @@
 
 | Module | Responsibility |
 | --- | --- |
-| `cmd/context-lab` | Configuration, loopback listener, shutdown |
+| `cmd/context-lab` | Configuration, listener and bind policy, shutdown |
 | `internal/workspace` | Versioned document model, validation, ConTeXt export, filesystem persistence |
 | `internal/app` | Shared operations: read/save workspace, export source, build a saved snapshot, retrieve PDF |
+| `internal/auth` | Accounts, argon2id digests, sessions, role checks, rate limiting, audit log |
 | `internal/media` | Bounded image/font uploads and immutable build-resource snapshots |
 | `internal/build` | Compiler runner interface and isolated Podman process |
-| `internal/server` | HTTP adapter, security headers, request validation, static assets |
+| `internal/server` | HTTP adapter, security headers, Host/Origin gate, auth middleware, static assets |
 | `web/src` | React interface, ProseMirror writing, CodeMirror source editing, typed API |
 | `web/assets.go` | Embedded production web assets |
 
@@ -59,7 +60,11 @@ An English message catalog and an independent interface direction are initial lo
 
 ## Remote hosting
 
-The current server is intentionally loopback-only with Host/Origin checks and cross-site fetch rejection. Secure LAN/VPS support requires a separate milestone: authentication, authorization for every operation, TLS/proxy trust rules, workspace isolation, quotas and background workers. Binding to `0.0.0.0` alone is not an acceptable implementation of that milestone.
+The server still defaults to loopback with Host/Origin checks and cross-site fetch rejection, and that default is unchanged. Authentication and authorisation are now implemented rather than deferred: `internal/auth` holds accounts with `admin`/`member`/`viewer` roles, argon2id digests, hashed sessions, per-account and per-address login rate limits, and an audit log; `internal/server` enforces them through `server.WithAuth`, and the interface gates on a `data-auth` attribute stamped into the served shell.
+
+Binding to a non-loopback address with `CONTEXT_LAB_BIND` always enables sign-in and the process refuses to start without it, so exposure cannot be configured by accident. `Host` and `Origin` are checked against an allow-list built at startup (bind address, loopback forms, local interface addresses, and `CONTEXT_LAB_HOST`), which is what rejects DNS rebinding; a state-changing request must also carry a recognised `Origin`.
+
+Still outstanding from that milestone: per-user workspace isolation, disk and resource quotas, background workers with crash recovery, and TLS termination (a reverse proxy is expected, with `CONTEXT_LAB_TLS=1` marking cookies `Secure`). Binding to `0.0.0.0` alone was never an acceptable implementation, and remains one only when auth comes with it.
 
 
 

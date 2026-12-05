@@ -38,7 +38,7 @@ Exports follow AdvancedKit’s component-local structure: shared files in `setup
 
 Other implemented features include uploaded PNG/JPEG figures, TTF/OTF font attachments, an AdvancedKit-derived Persian/emoji preset, per-book footnote references, separate cover previews, generated-file inspection, ZIP exports, atomic revision-checked saves, and isolated Linux builds using an existing LMTX installation or a configured Podman image. Previous successful PDFs are retained separately for each book/entry/output/active-tag selection/preview target.
 
-This is a local, single-user preview. AI providers, an in-app MCP client/server, image generation, full publication bibliography styles, automatic external-project imports, template version upgrades, and authenticated LAN/VPS hosting remain unimplemented. Skills are editable instructions; they do not imply a connected AI runtime.
+Accounts, sessions and roles are implemented, so the same binary can be served on a LAN or VPS with sign-in (see **Sign-in and serving on a network**). AI providers, an in-app MCP client/server, a command-line interface, container images, image generation, full publication bibliography styles, automatic external-project imports, and template version upgrades remain unimplemented. Skills are editable instructions; they do not imply a connected AI runtime.
 
 Light appearance uses neutral paper/slate surfaces; dark appearance uses charcoal surfaces, brighter text and a limited blue accent. The moon/sun button in the header switches between light and dark appearance. The first visit follows the system theme; an explicit choice is kept in this browser and synchronized across tabs. If browser storage is unavailable, toggling still works for the current session. Code editors update their palette without resetting unsaved content or undo history.
 
@@ -89,6 +89,10 @@ The executable includes the web assets. It requires neither Rust nor Node.js at 
 | `CONTEXT_LAB_IMAGE` | unset | Optional trusted local Podman image with `context` on `PATH`; overrides the local LMTX runner |
 | `CONTEXT_LAB_CONTEXT_ROOT` | unset | Dedicated standalone LMTX installation folder, used if no folder is saved in Build lab |
 | `CONTEXT_LAB_DEV_ORIGIN` | unset | Set to `http://127.0.0.1:5173` only for Vite development |
+| `CONTEXT_LAB_BIND` | `127.0.0.1` | Address to listen on. Anything other than loopback turns on mandatory sign-in |
+| `CONTEXT_LAB_AUTH` | unset | Set to `1` to require sign-in even on loopback (shared machines, tests) |
+| `CONTEXT_LAB_HOST` | unset | Extra `host:port` name accepted in `Host`/`Origin` on a network deployment, e.g. `lab.example.com:3321` |
+| `CONTEXT_LAB_TLS` | unset | Set to `1` when the service is reached over HTTPS, so session cookies are marked `Secure` |
 
 The sidebar's **Project** selector creates and opens independent projects. **Saved on this computer** shows the absolute current project folder and projects root. Each project has its own `workspace.json`, `assets/`, and `outputs/` containing successful PDFs. Books and templates can be shared inside a project; resources and revisions do not cross project boundaries. Switching projects saves current edits first. Selection is kept in the page URL, including resource and PDF requests, so separate tabs can edit separate projects safely.
 
@@ -105,6 +109,25 @@ The setting is supplied at startup; the UI displays it. The first launch copies 
 
 Run one application instance per projects root. Back up this root before upgrades. Corrupt or unsupported workspace data is rejected rather than silently replaced. Conflict messages require copying your unsaved edits before reloading; automatic conflict merging is not implemented.
 
+### Add it to your applications
+
+To launch ConTeXt Lab from your desktop's application list instead of a terminal:
+
+```sh
+make install-desktop          # builds, then installs the entry and icons
+make uninstall-desktop        # removes exactly what the installer added
+```
+
+This installs, per user and without touching anything system-wide:
+
+| Path | Contents |
+| --- | --- |
+| `~/.local/bin/context-lab` | the executable |
+| `~/.local/share/applications/context-lab.desktop` | the application entry |
+| `~/.local/share/icons/hicolor/…/apps/context-lab.png` and `…/context-lab.svg` | the icon at six sizes plus a scalable original |
+
+The entry runs the server with `--open`, so clicking the icon starts it and opens `http://127.0.0.1:3321` in your default browser; without `--open` the server only logs its address, which is what you want from a shell. The entry is validated with `desktop-file-validate` during installation, and the same files live in `packaging/` for anyone packaging the application properly. The logo is `web/public/logo.svg`, also served as the favicon.
+
 ### Compile a PDF in Build lab
 
 Open **Build → Outputs** in the sidebar. Choose a language entry, output size and full book or cover, then select **Build PDF**. The app saves your edits first, displays the result and log, and keeps the last successful PDF for each selection in the project's `outputs/` folder. Existing PDFs saved by older releases remain readable.
@@ -113,7 +136,26 @@ On Linux, the default compiler uses your **existing standalone ConTeXt LMTX** in
 
 To install LMTX, use the [official installation guide](https://lmtx.pragma-ade.nl/install-lmtx/installation.pdf). Installation and compiler updates are not performed automatically. If `CONTEXT_LAB_IMAGE` is set, the app instead uses that trusted local Podman image as in earlier versions; it is never pulled automatically.
 
-The sandbox mounts the LMTX installation and system libraries read-only, disables networking, and limits memory, CPU, file sizes, temporary files and output size. ConTeXt and its dependencies are still executable code; use trusted installations and documents. The server binds exclusively to loopback, validates Host/Origin, and has no login or TLS; do not expose it through port forwarding or a proxy.
+The sandbox mounts the LMTX installation and system libraries read-only, disables networking, and limits memory, CPU, file sizes, temporary files and output size. ConTeXt and its dependencies are still executable code; use trusted installations and documents.
+
+### Sign-in and serving on a network
+
+By default the server listens on `127.0.0.1` only, validates `Host`/`Origin`, and needs no login: it is a single-user local tool. To reach it from a phone or another machine, bind a network address:
+
+```sh
+CONTEXT_LAB_BIND=0.0.0.0 CONTEXT_LAB_HOST=lab.example.com:3321 ./bin/context-lab
+```
+
+An exposed instance **refuses to start without authentication**: a non-loopback bind always enables sign-in, so an installation can never publish every project and the ability to run builds to the network anonymously. On the first run the browser opens a one-time setup screen that creates the administrator account; after that, every visit starts at the sign-in form.
+
+- Accounts live in `.context-lab-auth.json` under the projects root, mode `0600`, with argon2id password digests. They are deliberately separate from `workspace.json`, so a project backup never carries credentials.
+- Sessions are httpOnly, `SameSite=Lax`, and `Secure` when `CONTEXT_LAB_TLS=1`. Signing out revokes the session on the server, not just in the browser, and "sign out" from one device does not touch the others.
+- Roles are `admin` (manage users and settings, access every project), `member` (read and write projects) and `viewer` (read-only). The last admin cannot be demoted, disabled or deleted, so the server can never lose its own management.
+- Login is rate limited per account and per address; a wrong username and a wrong password produce the same response, and both run a full password verification before answering, so neither reveals whether the account exists. Every sensitive action is written to `.context-lab-audit.log`.
+- `Host` and `Origin` are checked against an allow-list built at startup: the bind address, loopback forms, every local interface address, and `CONTEXT_LAB_HOST`. That list is what stops DNS rebinding, so set `CONTEXT_LAB_HOST` when you reach the service by name.
+- Put TLS in front with a reverse proxy (Caddy, Nginx) and set `CONTEXT_LAB_TLS=1`. The application does not terminate TLS itself.
+
+Set `CONTEXT_LAB_AUTH=1` to require sign-in even on loopback, for a shared machine or for tests. It can only ever add protection; it cannot weaken an exposed deployment.
 
 ### Develop the interface
 

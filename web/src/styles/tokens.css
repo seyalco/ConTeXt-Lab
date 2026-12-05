@@ -1,0 +1,125 @@
+/* Design tokens — the single source of truth for the interface.
+ *
+ * Rules (docs/foundation/007-ui-ux-principles.md):
+ *  - No hard-coded colour, radius, shadow, spacing or duration in app.css.
+ *  - Light and dark read from the same token set; `light-dark()` resolves
+ *    against `color-scheme`, which useTheme() flips via data-theme.
+ *  - Colour only signals selection, status and the primary action.
+ */
+
+:root {
+  color-scheme: light;
+
+  /* --- Colour: text and surfaces --- */
+  --on-accent: light-dark(#fff, #111a2c);
+  --selection: light-dark(#dbe5f8, #3a4f77);
+  --active-line: light-dark(#f1f4f9, #2b3342);
+  --ink: light-dark(#20252d, #f0f2f6);
+  --muted: light-dark(#626c7a, #b2bac6);
+  /* Secondary text: slightly brighter than --muted in dark, used for labels,
+     helpers and empty states (31 call sites). */
+  --muted-strong: light-dark(#626c7a, #bac3d0);
+  --line: light-dark(#d7dde6, #3c424d);
+  /* Borders that must read as borders on filled surfaces (12 call sites). */
+  --line-strong: light-dark(#d7dde6, #444c58);
+  --paper: light-dark(#fff, #202329);
+  --cream: light-dark(#f7f8fa, #13151a);
+  --soft: light-dark(#edf0f4, #2b3038);
+
+  /* --- Colour: accent and status --- */
+  --accent: light-dark(#365fa6, #aac4ff);
+  --accent-dark: light-dark(#274982, #c5d7ff);
+  /* Accent as text on paper (active nav items, active tabs). */
+  --accent-text: light-dark(#365fa6, #b8ceff);
+  --focus: light-dark(#577bb8, #aac4ff);
+  --gold: light-dark(#c79855, #dfb477);
+  --gold-text: light-dark(#c69a61, #dfb477);
+
+  --danger-surface: light-dark(#fff2ed, #3a2822);
+  --danger-text: light-dark(#965c44, #efb0a1);
+  --danger-text-strong: light-dark(#a7554f, #efb0a1);
+  --notice-surface: light-dark(#fdf9ef, #342e20);
+  --notice-text: light-dark(#8c7651, #e4c48d);
+  --warning-surface: light-dark(#fff0ad, #51482a);
+  --warning-strong: light-dark(#f8d787, #6a5730);
+
+  /* --- Colour: layered surfaces --- */
+  --surface-subtle: light-dark(#fafbfc, #191c22);
+  --surface-sunken: light-dark(#f0f2f5, #191d24);
+  --surface-raised: light-dark(#f8f9fb, #20252e);
+  --icon-muted: light-dark(#7c8796, #e0e5ee);
+  --code-bg: light-dark(#242832, #101216);
+  --code-ink: light-dark(#e0e5ee, #e0e5ee);
+  --toast-bg: light-dark(#293445, #293445);
+  --toast-ink: light-dark(white, #f0f2f6);
+
+  /* --- Elevation --- */
+  --shadow-xs: 0 2px 5px light-dark(#0001, #0004);
+  --shadow-sm: 0 3px 8px light-dark(#40614b24, #0004);
+  --shadow-lg: 0 4px 20px light-dark(#334c3808, #0004);
+  --shadow-xl: 0 8px 20px light-dark(#3b514219, #0004);
+  --shadow-modal: 0 6px 30px light-dark(#0002, #0004);
+
+  /* --- Spacing: 4px grid --- */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-7: 28px;
+  --sp-8: 32px;
+
+  /* --- Radius --- */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+  --radius-pill: 999px;
+
+  /* --- Motion --- */
+  --dur-fast: 120ms;
+  --dur-base: 180ms;
+  --dur-slow: 240ms;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+
+  /* --- Typography --- */
+  --font-ui:
+    Inter,
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+  --fs-micro: 9px;
+  --fs-2xs: 10px;
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-base: 14px;
+  --fs-md: 16px;
+  --fs-lg: 18px;
+  --fs-xl: 22px;
+  --fs-2xl: 28px;
+
+  /* --- Layout --- */
+  --rail-width: 264px;
+  --topbar-height: 68px;
+  --content-max: 1180px;
+
+  font-family: var(--font-ui);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur-base: 0ms;
+    --dur-slow: 0ms;
+  }
+}

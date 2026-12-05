@@ -2,6 +2,7 @@ import { BuildLab, type BuildTarget } from "./BuildLab";
 import { StartGuide } from "./StartGuide";
 import { ProjectsPanel } from "./ProjectsPanel";
 import { apiURL } from "./api";
+import type { SessionStatus } from "./LoginScreen";
 import { useEffect, useRef, useState } from "react";
 import { WritingNavigation } from "./WritingNavigation";
 import {
@@ -96,6 +97,9 @@ const emptyCover = () => ({
 export function App() {
   const { theme, toggleTheme } = useTheme();
   const [toast, setToast] = useState("");
+  // Populated only when the server requires sign-in; on a local install the
+  // status call reports required:false and no sign-out control is shown.
+  const [session, setSession] = useState<SessionStatus>();
   const [folderID, setFolderID] = useState("*");
   const [stageSelections, setStageSelections] = useState<
     Record<string, FileSelection>
@@ -171,6 +175,11 @@ export function App() {
     void json<Asset[]>("/api/assets")
       .then(setAssets)
       .catch((e) => setToast(errorText(e)));
+  }, []);
+  useEffect(() => {
+    void json<SessionStatus>("/api/auth/session")
+      .then(setSession)
+      .catch(() => setSession(undefined));
   }, []);
   useEffect(() => {
     if (!toast) return;
@@ -774,7 +783,8 @@ export function App() {
     <>
       <header className="topbar">
         <a className="brand" href="/">
-          <span className="brand-mark">C</span>ConTeXt Lab
+          <img className="brand-mark" src="/logo.svg" alt="" width="32" height="32" />
+          ConTeXt Lab
         </a>
         <div className="top-actions">
           <button
@@ -806,6 +816,23 @@ export function App() {
                   ? "All changes saved"
                   : "Loading…"}
           </span>
+          {session?.required && (
+            <button
+              className="button secondary"
+              title={
+                session.username
+                  ? `Signed in as ${session.username}`
+                  : "Sign out"
+              }
+              onClick={() => {
+                void json("/api/auth/logout", payload("POST", {}))
+                  .catch(() => undefined)
+                  .finally(() => window.location.reload());
+              }}
+            >
+              Sign out
+            </button>
+          )}
           <button
             className="button secondary"
             disabled={!book || ws.saving}

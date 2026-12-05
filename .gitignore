@@ -1,6 +1,7 @@
 /bin/
 /target/
 /data/
+/dist-release/
 /web/node_modules/
 /web/dist/*
 !/web/dist/.gitkeep

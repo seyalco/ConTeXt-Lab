@@ -874,6 +874,10 @@ test("Neutral themes keep readable text contrast without green surfaces", async 
   page,
 }) => {
   await page.goto("/");
+  // The workspace arrives asynchronously and the editor panel only exists once
+  // it has loaded; evaluating before that reads a null element instead of the
+  // panel this test is about.
+  await expect(page.locator(".editor-panel")).toBeVisible();
   for (const theme of ["light", "dark"]) {
     if ((await page.locator("html").getAttribute("data-theme")) !== theme)
       await page

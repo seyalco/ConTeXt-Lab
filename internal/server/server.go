@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 
@@ -22,12 +23,19 @@ type Server struct {
 	assets    fs.FS
 	authority string
 	devOrigin string
+	auth      *Auth
+	hostGate  *hostGate
 }
 
-// New serves one local workspace. Authentication and remote hosting are deliberately not implied.
-func New(service *app.Service, assets fs.FS, authority, devOrigin string) http.Handler {
+// New serves one local workspace. Authentication is opt-in through WithAuth;
+// without it the server is a single-user local tool, which is the default.
+func New(service *app.Service, assets fs.FS, authority, devOrigin string, opts ...Option) http.Handler {
 	s := &Server{service: service, assets: assets, authority: authority, devOrigin: devOrigin}
+	for _, opt := range opts {
+		opt(s)
+	}
 	mux := http.NewServeMux()
+	s.authRoutes(mux)
 	mux.HandleFunc("GET /api/workspace", s.read)
 	mux.HandleFunc("PUT /api/workspace", s.save)
 	mux.HandleFunc("POST /api/build", s.compile)
@@ -50,27 +58,42 @@ func New(service *app.Service, assets fs.FS, authority, devOrigin string) http.H
 			return
 		}
 		if r.URL.Path == "/" {
-			if _, err := fs.Stat(s.assets, "index.html"); err != nil {
+			page, err := fs.ReadFile(s.assets, "index.html")
+			if err != nil {
 				http.Error(w, "Build the interface with: npm --prefix web ci && npm --prefix web run build", http.StatusServiceUnavailable)
 				return
 			}
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = w.Write(s.withAuthAttribute(page, r))
+			return
 		}
 		http.FileServer(http.FS(s.assets)).ServeHTTP(w, r)
 	})
-	return s.guard(mux)
+	return s.guard(s.guarded(mux))
 }
 func (s *Server) guard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'self'; frame-src 'self'; base-uri 'none'; frame-ancestors 'none'")
-		if r.Host != s.authority {
+		gate := s.hostGate
+		if gate == nil {
+			gate = newHostGate(s.authority, s.devOrigin)
+		}
+		if !gate.hostOK(r.Host) {
 			http.Error(w, "Untrusted host", http.StatusForbidden)
 			return
 		}
 		origin := r.Header.Get("Origin")
-		if origin != "" && origin != "http://"+s.authority && (s.devOrigin == "" || origin != s.devOrigin) {
+		if !gate.originOK(origin) {
 			http.Error(w, "Untrusted origin", http.StatusForbidden)
+			return
+		}
+		// With a session cookie in play, a state-changing request must carry an
+		// Origin we recognise. Browsers always send it for cross-site calls, so
+		// its absence means the request did not come from our own interface.
+		if s.auth != nil && s.auth.Required && origin == "" && mutating(r.Method) {
+			http.Error(w, "Missing origin", http.StatusForbidden)
 			return
 		}
 		if r.Header.Get("Sec-Fetch-Site") == "cross-site" {
@@ -83,6 +106,21 @@ func (s *Server) guard(next http.Handler) http.Handler {
 func writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	_ = json.NewEncoder(w).Encode(v)
+}
+
+// withAuthAttribute stamps the sign-in state onto the served shell's root
+// element. The interface reads it synchronously before its first render, so a
+// local installation paints the workspace with no extra round trip, and an
+// exposed one never flashes the workspace while the session is still unknown.
+func (s *Server) withAuthAttribute(page []byte, r *http.Request) []byte {
+	state := "off"
+	if s.auth != nil {
+		state = "out"
+		if s.auth.identify(r) != nil {
+			state = "in"
+		}
+	}
+	return bytes.Replace(page, []byte("<html"), []byte(`<html data-auth="`+state+`"`), 1)
 }
 func decode(w http.ResponseWriter, r *http.Request, v any) error {
 	if strings.Split(r.Header.Get("Content-Type"), ";")[0] != "application/json" {

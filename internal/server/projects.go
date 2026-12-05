@@ -10,7 +10,9 @@ import (
 
 // NewProjects keeps every API request pinned to its URL's project. Old clients
 // without a selection continue using main; invalid selections never fall back.
-func NewProjects(projects *app.Projects, assets fs.FS, authority, devOrigin string) http.Handler {
+// The same options are applied to every per-project handler, so authentication
+// is uniform across the whole installation.
+func NewProjects(projects *app.Projects, assets fs.FS, authority, devOrigin string, opts ...Option) http.Handler {
 	var mu sync.Mutex
 	handlers := map[string]http.Handler{}
 	dispatch := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -58,12 +60,15 @@ func NewProjects(projects *app.Projects, assets fs.FS, authority, devOrigin stri
 				http.Error(w, "Project not found or unreadable", 404)
 				return
 			}
-			handler = New(service, assets, authority, devOrigin)
+			handler = New(service, assets, authority, devOrigin, opts...)
 			handlers[id] = handler
 		}
 		mu.Unlock()
 		handler.ServeHTTP(w, r)
 	})
 	guard := &Server{authority: authority, devOrigin: devOrigin}
-	return guard.guard(dispatch)
+	for _, opt := range opts {
+		opt(guard)
+	}
+	return guard.guard(guard.guarded(dispatch))
 }

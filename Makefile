@@ -1,4 +1,4 @@
-.PHONY: build test run clean
+.PHONY: build test run clean install-desktop uninstall-desktop
 build:
 	npm --prefix web ci
 	npm --prefix web run build
@@ -6,6 +6,11 @@ build:
 	go build -trimpath -o bin/context-lab ./cmd/context-lab
 run: build
 	./bin/context-lab
+# Register the app in the desktop application list (icons + entry).
+install-desktop: build
+	./scripts/install-desktop-entry.sh
+uninstall-desktop:
+	./scripts/install-desktop-entry.sh --uninstall
 test:
 	npm --prefix web run build
 	go test -race ./...

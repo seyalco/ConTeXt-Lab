@@ -1,0 +1,150 @@
+name: Release
+
+# Publishes a release without anyone having to do it by hand.
+#
+#   * Every push to the main branch that touches code is verified, versioned
+#     and published. Documentation-only pushes are ignored.
+#   * workflow_dispatch picks the version bump explicitly (patch/minor/major)
+#     for when a deliberate release is wanted instead of the automatic one.
+#
+# The version comes from the newest `v*` tag; until the first tag exists it
+# comes from web/package.json, so the first release is the version the code
+# already declares. Conventional-commit subjects (`feat:`, `!:` or a
+# `BREAKING CHANGE` footer) raise the automatic bump from patch to minor or
+# major; otherwise every release is a patch.
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+  workflow_dispatch:
+    inputs:
+      release_type:
+        description: Version bump for this release
+        type: choice
+        required: true
+        options:
+          - patch
+          - minor
+          - major
+        default: patch
+
+permissions:
+  contents: write
+
+# Never let two releases compute the same version at once.
+concurrency:
+  group: context-lab-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Tags must be visible for version computation.
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      # --- verification: exactly the gates CI applies, so a release only ever
+      # ships code that would have passed on main anyway. ---
+      - run: npm --prefix web ci
+      - run: npm --prefix web run build
+      - run: test -z "$(gofmt -l cmd internal web/assets.go)"
+      - run: go vet ./...
+      - run: go test -race ./...
+      - run: npm --prefix web exec -- playwright install --with-deps chromium
+      - run: npm --prefix web run test:e2e
+
+      - name: Compute the version
+        id: version
+        env:
+          BUMP: ${{ github.event.inputs.release_type }}
+        run: |
+          set -euo pipefail
+          last="$(git tag -l 'v*' --sort=-v:refname | head -n1 || true)"
+
+          if [ -z "$last" ]; then
+            base="$(sed -n 's/.*"version": "\([^"]*\)".*/\1/p' web/package.json | head -n1)"
+            echo "version=v$base" >> "$GITHUB_OUTPUT"
+            echo "No tags yet: first release is the declared v$base."
+            exit 0
+          fi
+
+          base="${last#v}"
+          major=0; minor=0; patch=0
+          IFS=. read -r major minor patch <<< "$base"
+          major="${major:-0}"; minor="${minor:-0}"; patch="${patch:-0}"
+
+          bump="${BUMP:-patch}"
+          if [ -z "$BUMP" ]; then
+            log="$(git log "$last..HEAD" --pretty=%s%b)"
+            if printf '%s\n' "$log" | grep -qE '^[a-zA-Z]+(\([^)]*\))?!:|BREAKING CHANGE'; then
+              bump=major
+            elif printf '%s\n' "$log" | grep -qE '^feat(\([^)]*\))?:'; then
+              bump=minor
+            fi
+          fi
+
+          case "$bump" in
+            major) major=$((major + 1)); minor=0; patch=0 ;;
+            minor) minor=$((minor + 1)); patch=0 ;;
+            *)     patch=$((patch + 1)) ;;
+          esac
+
+          version="v$major.$minor.$patch"
+          while git tag -l "$version" | grep -q .; do
+            patch=$((patch + 1))
+            version="v$major.$minor.$patch"
+          done
+
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "$last -> $version (bump: $bump)"
+
+      - name: Build the release archives
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist-release
+          for arch in amd64 arm64; do
+            name="context-lab-${VERSION}-linux-${arch}"
+            mkdir -p "dist-release/${name}"
+            CGO_ENABLED=0 GOOS=linux GOARCH="$arch" \
+              go build -trimpath -ldflags="-s -w" \
+              -o "dist-release/${name}/context-lab" ./cmd/context-lab
+            cp README.md "dist-release/${name}/"
+            tar -C dist-release -czf "dist-release/${name}.tar.gz" "$name"
+            rm -rf "dist-release/${name}"
+          done
+          (cd dist-release && sha256sum ./*.tar.gz > checksums.txt)
+          ls -la dist-release
+
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            echo "Release $VERSION already exists; nothing to publish."
+            exit 0
+          fi
+          gh release create "$VERSION" dist-release/*.tar.gz dist-release/checksums.txt \
+            --target "$GITHUB_SHA" \
+            --title "ConTeXt Lab $VERSION" \
+            --generate-notes
+          echo "Published $VERSION"

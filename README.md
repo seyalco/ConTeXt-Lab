@@ -52,7 +52,7 @@ In each Template stage, **Files & tag folders** shows the editing path and the v
 
 ## Build and run
 
-Requirements: **Go 1.24+**, **Node.js 22.12+** and npm.
+Requirements: **Go 1.24+**, **Node.js 26+** and npm.
 
 On Fedora, install the standard Go toolchain if `go` is not found:
 
@@ -202,3 +202,9 @@ See [architecture](docs/architecture.md) and [development roadmap](docs/roadmap.
 ### Language tags and direction bindings
 
 Writing → Add writing language asks only for the language name and code. New languages start unbound. In Template → Languages, bind each language to `setups/LTR.tex` or `setups/RTL.tex`. Expand Shared direction setup files to edit these two sources; every bound language uses the same file. Existing direction choices are retained when loading older projects. Typography and Persian font shaping remain separate language settings. Both files are included in PDF builds and ZIP exports. Conditional language versions may override the generated binding.
+
+## License
+
+ConTeXt Lab is licensed under the [Apache License 2.0](LICENSE). You may use it, host it on your own server, add services around it and sell them.
+
+ConTeXt / LMTX is separate software under **GPLv3**. It is treated as an external runtime prerequisite — the same way Podman or Bubblewrap are — and is never linked into this project's binaries, so the two licenses do not mix. The default artifacts ship without a compiler; the compiler comes from your own LMTX installation or a separate image. See [009-licensing.md](docs/foundation/009-licensing.md) for the full policy, including what an optional combined bundle would have to carry.

@@ -2,7 +2,11 @@
   "name": "context-lab-web",
   "private": true,
   "version": "0.8.0",
+  "license": "Apache-2.0",
   "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build && node ./scripts/keep-dist-marker.js",

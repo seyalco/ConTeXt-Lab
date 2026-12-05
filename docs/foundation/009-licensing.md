@@ -1,12 +1,12 @@
 # 009 — Licensing: permissive for our code, GPLv3 for ConTeXt kept at arm's length
 
-- **Status:** Accepted
+- **Status:** Accepted and applied (the `LICENSE` file was added on 2026-12-05)
 - **Decision date:** 2026-12-05
 - **Source:** Owner decision of 2026-12 (permissive licensing, commercial hosting allowed)
 
 ## Decision
 
-1. **ConTeXt Lab's own code is permissive — recommended: Apache-2.0** (MIT is the simpler alternative). Anyone may host it on their own server, earn money from it, add services, and sell them.
+1. **ConTeXt Lab's own code is Apache-2.0**, recorded in the `LICENSE` file at the repository root. Anyone may host it on their own server, earn money from it, add services, and sell them. MIT was the simpler alternative and was not chosen: Apache-2.0 also carries an express patent grant, which matters for a project others build businesses on.
 2. **LMTX/ConTeXt is GPLv3 and is an external runtime prerequisite**, exactly like Podman or Bubblewrap: never linked, never embedded, never modified, never redistributed as ours. It is invoked as a **separate process** and only files (PDF, log, source) cross the boundary.
 3. **Default artifacts contain zero GPL code:** the single binary and the default OCI image ship without the compiler; the compiler comes from `CONTEXT_LAB_CONTEXT_ROOT`, the user's own LMTX install, or a separate image.
 4. **An optional convenience bundle** (e.g. `:compiler`) may contain both — as an *aggregate of independent programs* — and must carry: the GPLv3 text, an LMTX source pointer, and an explicit notice that **the LMTX portion is GPLv3 while the rest is under this project's license** (recorded in `THIRD_PARTY_NOTICES.md`).

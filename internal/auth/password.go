@@ -17,10 +17,10 @@ import (
 // 64 MiB of memory, 3 iterations, 4 lanes, 32 byte key, 16 byte salt.
 const (
 	argonIterations uint32 = 3
-	argonMemoryKiB   uint32 = 64 * 1024
-	argonThreads     uint8  = 4
-	argonKeyLen      uint32 = 32
-	argonSaltLen            = 16
+	argonMemoryKiB  uint32 = 64 * 1024
+	argonThreads    uint8  = 4
+	argonKeyLen     uint32 = 32
+	argonSaltLen           = 16
 	minPasswordLen         = 8
 )
 

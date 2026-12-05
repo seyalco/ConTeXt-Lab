@@ -52,7 +52,7 @@ In each Template stage, **Files & tag folders** shows the editing path and the v
 
 ## Build and run
 
-Requirements: **Go 1.23+**, **Node.js 22.12+** and npm.
+Requirements: **Go 1.24+**, **Node.js 22.12+** and npm.
 
 On Fedora, install the standard Go toolchain if `go` is not found:
 

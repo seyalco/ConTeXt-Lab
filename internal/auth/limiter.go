@@ -21,11 +21,11 @@ func newID() (string, error) {
 // as a username or a client address. It exists to make password guessing
 // expensive without locking out a legitimate user after one typo.
 type Limiter struct {
-	mu      sync.Mutex
-	hits    map[string][]time.Time
-	limit   int
-	window  time.Duration
-	lastGC  time.Time
+	mu     sync.Mutex
+	hits   map[string][]time.Time
+	limit  int
+	window time.Duration
+	lastGC time.Time
 }
 
 // NewLimiter allows limit events per window for each key.

@@ -5,7 +5,10 @@ on:
   pull_request:
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    # Pinned rather than `ubuntu-latest`: GitHub moved that label to Ubuntu 26
+    # on 2026-10-19 and Playwright 1.55.1 has no chromium build for it, so
+    # `playwright install --with-deps` fails before any test runs.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
